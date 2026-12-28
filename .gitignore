@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.sqlite*
+smoke*.png
+
+.engines/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+
+# Local workspace inspection helper
+/check-state.mjs

@@ -1,0 +1,443 @@
+diff --git a/apps/control-plane-api/src/app.ts b/apps/control-plane-api/src/app.ts
+index a572274731e8951f5a1328dc62df551aeb8ab6dc57a6b04082fd0a4f6b4956dd..f320b03ed6375a7a28780b35c55719dfacf17aa873956097d5967b4e388aabba 100644
+--- a/apps/control-plane-api/src/app.ts
++++ b/apps/control-plane-api/src/app.ts
+@@ -1570,6 +1570,7 @@ export async function buildControlPlaneApp(opts: ControlPlaneAppOptions): Promis
+   app.post("/edge/v1/work/complete", async (req) => {
+     const edge = await requireEdge(req);
+     const payload = req.body as EdgeWorkCompletionPayload;
++    const result = await opts.service.edgeCompleteWork(edge.tenantId, payload, edge);
+     if (payload.outcome === "APPLIED") telemetry.inc("handrail_executions_applied_total");
+     else if (payload.outcome === "STALE") telemetry.inc("handrail_executions_stale_total");
+     else if (payload.outcome === "FAILED") telemetry.inc("handrail_executions_failed_total");
+@@ -1579,7 +1580,7 @@ export async function buildControlPlaneApp(opts: ControlPlaneAppOptions): Promis
+       telemetry.inc("handrail_reconciliation_required_total");
+       wakeupHub.notify(edge.tenantId, edge.environmentId);
+     }
+-    return opts.service.edgeCompleteWork(edge.tenantId, payload);
++    return result;
+   });
+ 
+   return app;
+diff --git a/packages/proposal-domain/src/postgres-store.ts b/packages/proposal-domain/src/postgres-store.ts
+index 56790bb8ad438f936ee0b11b362bff3db845bcf1f29755f535b1c65e468c7321..67d11ba37293ed2e729ab1e127efb02508c8542d3f82de4d9662cb532a73e7d5 100644
+--- a/packages/proposal-domain/src/postgres-store.ts
++++ b/packages/proposal-domain/src/postgres-store.ts
+@@ -1090,11 +1090,20 @@ export class PostgresControlPlaneStore implements ControlPlaneStore {
+         );
+       }
+ 
+-      if (input.completeLeaseId) {
+-        await client.query(
+-          `UPDATE outbox_events SET delivery_state = 'completed' WHERE tenant_id = $1 AND lease_id = $2`,
+-          [input.tenantId, input.completeLeaseId]
+-        );
++      if (input.completion) {
++        const lease = input.completion;
++        const changed = (await client.query(
++          `UPDATE outbox_events SET delivery_state = 'completed'
++           WHERE tenant_id = $1 AND lease_id = $2 AND proposal_id = $3 AND environment_id = $4
++             AND task_type = $5 AND epoch = $6 AND lease_token = $7 AND delivery_state = 'leased'
++             AND lease_expires_at > $8
++             AND ($9::text IS NULL OR EXISTS (
++               SELECT 1 FROM execution_attempts a WHERE a.tenant_id = outbox_events.tenant_id
++                 AND a.lease_id = outbox_events.lease_id AND a.edge_id = $9
++             ))`,
++          [input.tenantId, lease.id, input.proposalId, lease.environment, lease.task, lease.epoch, lease.token, input.updatedAt, lease.edgeId]
++        )).rowCount;
++        if (changed !== 1) throw new HandrailError("STATE_CONFLICT", "Completion lease changed");
+       }
+ 
+       if (input.outboxTask) {
+diff --git a/packages/proposal-domain/src/service.ts b/packages/proposal-domain/src/service.ts
+index 71cfab68765e89fccdb811e3b30b4df2c50f686cbb71abfd88f90ca8c7f4f66f..eb427a430702e72c7c4efdbb350fc56052c93bdd4d533a5be79634a3cac7b60c 100644
+--- a/packages/proposal-domain/src/service.ts
++++ b/packages/proposal-domain/src/service.ts
+@@ -1608,7 +1608,7 @@ export class ControlPlaneService {
+     };
+   }
+ 
+-  async edgeCompleteWork(tenantId: string, payload: EdgeWorkCompletionPayload) {
++  async edgeCompleteWork(tenantId: string, payload: EdgeWorkCompletionPayload, edge?: { edgeId: string; environmentId: string }) {
+     const outbox: OutboxEventRow | null = await this.store.getOutboxByLease(tenantId, payload.lease_id);
+     if (!outbox) {
+       throw new HandrailError("NOT_FOUND", "Unknown lease_id");
+@@ -1617,13 +1617,22 @@ export class ControlPlaneService {
+     const proposal = await this.store.getProposal(tenantId, payload.proposal_id);
+     if (!proposal) throw new HandrailError("NOT_FOUND", "Proposal not found");
+ 
+-    // Epoch + lease_token fencing: reject stale lease unless target receipt provides reconciliation evidence
+-    if ((payload.epoch < outbox.epoch || (payload.lease_token && outbox.lease_token && payload.lease_token !== outbox.lease_token)) && !payload.receipt) {
+-      throw new HandrailError("STATE_CONFLICT", "Stale lease epoch or token rejected by fencing check");
+-    }
+-
+     const now = this.now();
+     const nowIso = now.toISOString();
++    if ((edge && (!edge.edgeId || edge.environmentId !== outbox.environment_id)) ||
++        outbox.delivery_state !== "leased" || !payload.lease_token ||
++        payload.lease_token !== outbox.lease_token || payload.epoch !== outbox.epoch ||
++        outbox.proposal_id !== proposal.id || outbox.environment_id !== proposal.environment_id ||
++        outbox.task_type !== payload.task_type || !outbox.lease_expires_at ||
++        !(Date.parse(outbox.lease_expires_at) > now.getTime())) {
++      throw new HandrailError("STATE_CONFLICT", "Completion requires a current matching lease");
++    }
++    const completion = { id: payload.lease_id, token: payload.lease_token,
++      epoch: payload.epoch, task: payload.task_type, environment: proposal.environment_id, edgeId: edge?.edgeId ?? null };
++    const commit = async (input: Parameters<typeof this.store.transitionProposalAtomic>[0]) => {
++      const ok = await this.store.transitionProposalAtomic({ ...input, completion });
++      if (!ok) throw new HandrailError("STATE_CONFLICT", "Concurrent proposal change");
++    };
+ 
+     if (payload.task_type === "PREVIEW") {
+       if (proposal.status !== "PROPOSED") {
+@@ -1632,14 +1641,13 @@ export class ControlPlaneService {
+ 
+       if (payload.outcome === "PREVIEW_DENIED") {
+         const isPolicyDeny = payload.error_code === "POLICY_DENY" || payload.error_code === "ACTION_NOT_ALLOWED";
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+           nextStatus: isPolicyDeny ? "REJECTED" : "FAILED",
+           ...(isPolicyDeny ? { terminalReason: "policy_denied" as const, decisionSource: "policy" as const } : {}),
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "completed",
+@@ -1662,13 +1670,12 @@ export class ControlPlaneService {
+       }
+ 
+       if (payload.outcome === "FAILED") {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+           nextStatus: "FAILED",
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "failed",
+@@ -1734,7 +1741,7 @@ export class ControlPlaneService {
+ 
+       // Shadow proposals (or shadow-only environments) stay in PROPOSED with redacted snapshot recorded
+       if (proposal.mode === "shadow" || !env?.write_enabled) {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -1744,7 +1751,6 @@ export class ControlPlaneService {
+           targetSetDigest: payload.target_set_digest ?? null,
+           updatedAt: nowIso,
+           snapshot,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: previewAttemptOk,
+           event: {
+             id: randomUUID(),
+@@ -1769,7 +1775,7 @@ export class ControlPlaneService {
+       }
+ 
+       if (effectiveDecision === "NO_OP") {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -1780,7 +1786,6 @@ export class ControlPlaneService {
+           targetSetDigest: payload.target_set_digest ?? null,
+           updatedAt: nowIso,
+           snapshot,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: previewAttemptOk,
+           event: {
+             id: randomUUID(),
+@@ -1801,7 +1806,7 @@ export class ControlPlaneService {
+       }
+ 
+       if (effectiveDecision === "DENY") {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -1812,7 +1817,6 @@ export class ControlPlaneService {
+           targetSetDigest: payload.target_set_digest ?? null,
+           updatedAt: nowIso,
+           snapshot,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: previewAttemptOk,
+           event: {
+             id: randomUUID(),
+@@ -1840,7 +1844,7 @@ export class ControlPlaneService {
+           now,
+           expiresAt: proposal.expires_at,
+         });
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -1864,7 +1868,6 @@ export class ControlPlaneService {
+             expires_at: proposal.expires_at,
+             created_at: nowIso,
+           },
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: previewAttemptOk,
+           event: {
+             id: randomUUID(),
+@@ -1881,7 +1884,7 @@ export class ControlPlaneService {
+       }
+ 
+       // REQUIRE_APPROVAL -> PENDING_REVIEW
+-      await this.store.transitionProposalAtomic({
++      await commit({
+         tenantId,
+         proposalId: proposal.id,
+         expectedRevision: proposal.revision,
+@@ -1890,7 +1893,6 @@ export class ControlPlaneService {
+         targetSetDigest: payload.target_set_digest ?? null,
+         updatedAt: nowIso,
+         snapshot,
+-        completeLeaseId: payload.lease_id,
+         attemptUpdate: previewAttemptOk,
+         event: {
+           id: randomUUID(),
+@@ -1914,7 +1916,7 @@ export class ControlPlaneService {
+         const undoExpiresAt = new Date(
+           now.getTime() + (this.config.undoWindowSeconds ?? 86_400) * 1000
+         ).toISOString();
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -1922,7 +1924,6 @@ export class ControlPlaneService {
+           reconciliationRequired: false,
+           undoExpiresAt,
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "completed",
+@@ -1959,14 +1960,13 @@ export class ControlPlaneService {
+           },
+         });
+       } else if (payload.outcome === "STALE") {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+           nextStatus: "STALE",
+           reconciliationRequired: false,
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "failed",
+@@ -2000,7 +2000,7 @@ export class ControlPlaneService {
+         });
+       } else if (payload.outcome === "RECONCILIATION_REQUIRED") {
+         const nextAttempts = proposal.reconciliation_attempts + 1;
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+@@ -2008,7 +2008,6 @@ export class ControlPlaneService {
+           reconciliationRequired: true,
+           reconciliationAttempts: nextAttempts,
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "reconciliation_required",
+@@ -2042,14 +2041,13 @@ export class ControlPlaneService {
+         });
+         this.emitOutboxWakeup(tenantId, proposal.environment_id);
+       } else {
+-        await this.store.transitionProposalAtomic({
++        await commit({
+           tenantId,
+           proposalId: proposal.id,
+           expectedRevision: proposal.revision,
+           nextStatus: "FAILED",
+           reconciliationRequired: false,
+           updatedAt: nowIso,
+-          completeLeaseId: payload.lease_id,
+           attemptUpdate: {
+             leaseId: payload.lease_id,
+             status: "failed",
+@@ -2096,13 +2094,12 @@ export class ControlPlaneService {
+           ? "UNDO_BLOCKED"
+           : "FAILED";
+ 
+-      await this.store.transitionProposalAtomic({
++      await commit({
+         tenantId,
+         proposalId: proposal.id,
+         expectedRevision: proposal.revision,
+         nextStatus,
+         updatedAt: nowIso,
+-        completeLeaseId: payload.lease_id,
+         attemptUpdate: {
+           leaseId: payload.lease_id,
+           status: nextStatus === "UNDONE" ? "completed" : "failed",
+diff --git a/packages/proposal-domain/src/sqlite-store.ts b/packages/proposal-domain/src/sqlite-store.ts
+index a38eb31e16d6740c5c06f3635bf45c9b856dc1ccca2af9d854446d093c3f0ea2..cc86035c4e24781f6ed024e1d6bc9ba99b59276ae840966e7752b4d7f5542073 100644
+--- a/packages/proposal-domain/src/sqlite-store.ts
++++ b/packages/proposal-domain/src/sqlite-store.ts
+@@ -994,10 +994,19 @@ export class SqliteControlPlaneStore implements ControlPlaneStore {
+           );
+       }
+ 
+-      if (input.completeLeaseId) {
+-        this.db
+-          .prepare(`UPDATE outbox_events SET delivery_state = 'completed' WHERE tenant_id = ? AND lease_id = ?`)
+-          .run(input.tenantId, input.completeLeaseId);
++      if (input.completion) {
++        const lease = input.completion;
++        const changed = Number(this.db.prepare(
++          `UPDATE outbox_events SET delivery_state = 'completed'
++           WHERE tenant_id = ? AND lease_id = ? AND proposal_id = ? AND environment_id = ?
++             AND task_type = ? AND epoch = ? AND lease_token = ? AND delivery_state = 'leased'
++             AND lease_expires_at > ?
++             AND (? IS NULL OR EXISTS (
++               SELECT 1 FROM execution_attempts a WHERE a.tenant_id = outbox_events.tenant_id
++                 AND a.lease_id = outbox_events.lease_id AND a.edge_id = ?
++             ))`
++        ).run(input.tenantId, lease.id, input.proposalId, lease.environment, lease.task, lease.epoch, lease.token, input.updatedAt, lease.edgeId, lease.edgeId).changes);
++        if (changed !== 1) throw new HandrailError("STATE_CONFLICT", "Completion lease changed");
+       }
+ 
+       if (input.outboxTask) {
+diff --git a/packages/proposal-domain/src/store.ts b/packages/proposal-domain/src/store.ts
+index 262fd995ed063f9621e565dde571e2bb7292aa933f40cfa6bee872b9e993ea5a..8ff59bbbf49a70e9260d3c4374e1d494e9f2dd66cf4f392e442fbfb834d3e2a4 100644
+--- a/packages/proposal-domain/src/store.ts
++++ b/packages/proposal-domain/src/store.ts
+@@ -449,7 +449,7 @@ export interface TransitionAtomicInput {
+   execution?: ExecutionRecordRow;
+   compensation?: CompensationRecordRow;
+   outboxTask?: Omit<OutboxEventRow, "delivery_state" | "lease_id" | "lease_token" | "epoch" | "lease_expires_at" | "attempts">;
+-  completeLeaseId?: string;
++  completion?: { id: string; token: string; epoch: number; task: EdgeTaskType; environment: string; edgeId: string | null };
+   attemptUpdate?: {
+     leaseId: string;
+     status: ExecutionAttemptStatus;
+diff --git a/tests/integration/backend-scale.test.ts b/tests/integration/backend-scale.test.ts
+index 7243e5ffa2e0f22ff2f603d1e2fbaeef05287f5e61c7ddfabdd8a6125e1b30b1..6ea3e5e23326e5e5a01809358d40d680f30ab6ec10d336d42fe38870555f69d2 100644
+--- a/tests/integration/backend-scale.test.ts
++++ b/tests/integration/backend-scale.test.ts
+@@ -12,6 +12,53 @@ describe("Phase 1 Backend Scale Primitives (SQLite parity: long-poll, lease ack,
+     }
+   });
+ 
++  it("binds completion to one current lease, even when a receipt is present", async () => {
++    const h = await createFullPilotHarness("nexus-lease");
++    handles.push(h);
++    const created = await h.app.inject({
++      method: "POST", url: "/v1/change-proposals",
++      headers: { authorization: `Bearer ${h.agentToken}`, "idempotency-key": randomUUID() },
++      payload: { action_name: "customer.set_support_tier", environment: "staging",
++        parameters: { customer_id: "cus_101", support_tier: "priority" },
++        reason: "Completion lifecycle", mode: "shadow" },
++    });
++    expect(created.statusCode).toBe(202);
++    const id = created.json().proposal_id;
++    const first = (await h.service.edgeClaimWork(h.tenantAId, h.stagingEnvId, "edge-one", 15000))!;
++    const initial = await h.service.getProposalDetails(h.tenantAId, id);
++    const finish = (data: Parameters<typeof h.service.edgeCompleteWork>[1]) =>
++      h.service.edgeCompleteWork(h.tenantAId, data);
++    const base = { lease_id: first.lease_id, epoch: first.epoch, proposal_id: id,
++      task_type: "PREVIEW" as const, outcome: "PREVIEW_DENIED" as const };
++    const current = { ...base, lease_token: first.lease_token! };
++    const receipt = { receiptId: randomUUID() } as NonNullable<Parameters<typeof finish>[0]["receipt"]>;
++    for (const invalid of [base, { ...current, epoch: first.epoch + 1 },
++      { ...current, epoch: first.epoch - 1, receipt }]) {
++      await expect(finish(invalid)).rejects.toMatchObject({ code: "STATE_CONFLICT" });
++    }
++    h.clock.advanceByMs(16000);
++    await expect(finish({ ...current, receipt })).rejects.toMatchObject({ code: "STATE_CONFLICT" });
++    await h.store.sweepExpiredAndStale({ tenantId: h.tenantAId, nowIso: h.clock.nowIso(), reconcileRetryDelayMs: 100 });
++    const [dead] = await h.store.listDeadLetterOutbox(h.tenantAId);
++    await h.store.replayDeadLetterOutbox({ tenantId: h.tenantAId, outboxId: dead!.id,
++      actorId: "operator", actorRole: "security_admin", reason: "Retry preview", nowIso: h.clock.nowIso() });
++    h.clock.advanceByMs(60000);
++    const next = (await h.service.edgeClaimWork(h.tenantAId, h.stagingEnvId, "edge-two", 15000))!;
++    expect(next.epoch).toBeGreaterThan(first.epoch);
++    await expect(finish(current)).rejects.toThrow();
++    expect(await h.service.getProposalDetails(h.tenantAId, id)).toEqual(initial);
++    const valid = { ...base, lease_id: next.lease_id, epoch: next.epoch, lease_token: next.lease_token! };
++    await expect(h.service.edgeCompleteWork(h.tenantAId, valid,
++      { edgeId: "edge-one", environmentId: h.stagingEnvId })).rejects.toMatchObject({ code: "STATE_CONFLICT" });
++    expect(await h.service.getProposalDetails(h.tenantAId, id)).toEqual(initial);
++    await h.service.edgeCompleteWork(h.tenantAId, valid,
++      { edgeId: "edge-two", environmentId: h.stagingEnvId });
++    const final = await h.service.getProposalDetails(h.tenantAId, id);
++    expect(final.proposal.revision).toBe(initial.proposal.revision + 1);
++    await expect(finish(valid)).rejects.toMatchObject({ code: "STATE_CONFLICT" });
++    expect(await h.service.getProposalDetails(h.tenantAId, id)).toEqual(final);
++  });
++
+   it("supports cursor-paginated proposal events, W3C traceparent, and lease heartbeat acks", async () => {
+     const h = await createFullPilotHarness("backend-scale-cursor");
+     handles.push(h);
+@@ -40,7 +87,7 @@ describe("Phase 1 Backend Scale Primitives (SQLite parity: long-poll, lease ack,
+     const { proposal_id } = createRes.json() as { proposal_id: string };
+ 
+     // Edge claims work and sends a lease heartbeat ack before completing preview
+-    const assignment = await h.service.edgeClaimWork(h.tenantAId, h.stagingEnvId, "edge-ack-test", 15_000);
++    const assignment = await h.service.edgeClaimWork(h.tenantAId, h.stagingEnvId, h.edgeId, 15_000);
+     expect(assignment).not.toBeNull();
+     expect(assignment!.lease_token).toBeTruthy();
+ 
+diff --git a/tests/pilot-shadow/pilot-shadow.test.ts b/tests/pilot-shadow/pilot-shadow.test.ts
+index ef0a09906f446fd98184341d205e14d59be5e5660639a71bf8d17f4fe39272cd..0bf9a9bf4ce3d5224afd5ddf982044ee722b624fff0d3ac86181ab2115b4dfd1 100644
+--- a/tests/pilot-shadow/pilot-shadow.test.ts
++++ b/tests/pilot-shadow/pilot-shadow.test.ts
+@@ -237,6 +237,21 @@ describe("Handrail 7-Day Pilot Shadow Suite (PILOT-SHADOW-001..008)", () => {
+     });
+     expect(applyAttempt.statusCode).toBe(403);
+ 
++    const reviewer = await h.loginAndCsrf("reviewer");
++    for (const operation of ["approve", "undo"]) {
++      const response = await h.app.inject({
++        method: "POST", url: `/v1/change-proposals/${proposal_id}/${operation}`,
++        headers: { cookie: reviewer.cookieHeader, "x-csrf-token": reviewer.csrfToken },
++        payload: operation === "approve"
++          ? { preview_digest: detail.proposal.preview_digest, policy_version: detail.proposal.policy_version,
++              reason: "Check environment authority" }
++          : { reason: "Check environment authority" },
++      });
++      expect(response.statusCode).toBe(403);
++    }
++    expect(h.queryTarget("SELECT support_tier, version FROM customers WHERE customer_id = 'cus_101'")[0]).toEqual(row);
++    expect(h.cpDb.prepare("SELECT id FROM outbox_events WHERE proposal_id = ? AND task_type != 'PREVIEW'").all(proposal_id)).toHaveLength(0);
++
+     // PILOT-SHADOW-003: verify ActionRegistry compiled SQL read set excludes PII
+     const reg = new ActionRegistry();
+     const def = reg.registerYaml(DEFAULT_CUSTOMER_SET_SUPPORT_TIER_YAML);
+diff --git a/tests/support/integration-harness.ts b/tests/support/integration-harness.ts
+index 56c2fbdbe1cfd61be14c35bd4b23d26c95d05e236d3eae77c53b7bfb5c27a6a0..2bc05485651ed47f7fc3caaf9ca59777592251d5ab9b4666ee6f9f2e118e562e 100644
+--- a/tests/support/integration-harness.ts
++++ b/tests/support/integration-harness.ts
+@@ -40,6 +40,7 @@ export interface HumanSessionCreds {
+ }
+ 
+ export interface FullPilotHarness {
++  edgeId: string;
+   clock: MutableTestClock;
+   faultInjector: TestFaultInjector;
+   app: FastifyInstance;
+@@ -519,6 +520,7 @@ export async function createFullPilotHarness(
+     tenantAId,
+     tenantBId,
+     stagingEnvId,
++    edgeId,
+     prodEnvId,
+     tenantBEnvId,
+     agentToken: mainTok.token,

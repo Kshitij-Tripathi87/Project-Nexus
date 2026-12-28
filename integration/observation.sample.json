@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-12-27T15:24:41.263915Z",
+  "workflo": {
+    "id": "74a9607b-e649-4f33-bcc6-d561662f159e",
+    "run_id": "ce72599c-ada1-4044-ae03-4fa552d78338",
+    "mission_type": "admission_consistency_v1",
+    "status": "completed",
+    "evidence": {
+      "digest": "sha256:395988db39418bafe190cbc376e1caeb36f8fa640bcc645ada364ce5ee54f155"
+    }
+  },
+  "handrail": {
+    "id": "2b829ec9-4a28-4093-b296-295ae1b81bb1",
+    "tenant_id": "a334336b-5424-4e88-b1fe-e744d7c7d281",
+    "environment_id": "fcf29900-8f61-48eb-ab66-b1f928aa5cd5",
+    "action_name": "customer.set_support_tier",
+    "action_version": 1,
+    "mode": "shadow",
+    "status": "PROPOSED",
+    "revision": 1,
+    "reconciliation_required": false
+  },
+  "verdict": "unverified"
+}
