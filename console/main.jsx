@@ -39,6 +39,48 @@ function Brand() {
 function State({ value }) {
   return <span className={"badge " + value}>{label(value)}</span>;
 }
+const toolLabels = {
+  workflo: "Request Workflo inspection",
+  handrail: "Request Handrail shadow preview",
+  readback: "Read Workflo inspection",
+  proposal_read: "Read Handrail proposal",
+};
+function Dispatch({ authority }) {
+  if (!authority) return null;
+  return (
+    <section className="panel">
+      <h2>
+        <ShieldCheck />
+        Dispatch limits
+      </h2>
+      <p>
+        {authority.reserved_calls} of {authority.max_calls} calls reserved
+      </p>
+      <ol>
+        {authority.tools.map((tool, index) => (
+          <li key={tool}>
+            {toolLabels[tool]}
+            {index < authority.reserved_calls ? " · Reserved" : ""}
+          </li>
+        ))}
+      </ol>
+      <p>
+        Maximum {authority.max_seconds} seconds. No delegation or filesystem
+        access.
+      </p>
+      {authority.grant_digest && (
+        <>
+          <p>Grant expiry · {date(authority.expires_at)}</p>
+          <code>{authority.grant_digest}</code>
+          <small>
+            Reservations precede engine requests. Check engine observations for
+            results.
+          </small>
+        </>
+      )}
+    </section>
+  );
+}
 function Dialog({ action, mission, me, close, send, busy, error }) {
   const ref = useRef();
   const [profile, setProfile] = useState("observe.v1");
@@ -607,6 +649,7 @@ function Console() {
                         ))}
                     </div>
                   </section>
+                  <Dispatch authority={focus.workflow.dispatch} />
                   {m.engines && (
                     <section className="panel">
                       <h2>Engine observations</h2>

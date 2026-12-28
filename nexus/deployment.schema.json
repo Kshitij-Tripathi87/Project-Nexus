@@ -178,6 +178,19 @@
       "title": "Signing Id",
       "type": "string"
     },
+    "dispatch_public_hex": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dispatch Public Hex"
+    },
     "policy": {
       "anyOf": [
         {

@@ -23,6 +23,7 @@ TABLES = (
     "inbox",
     "deliveries",
     "exports",
+    "dispatch_grants",
 )
 
 

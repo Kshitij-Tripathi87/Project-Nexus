@@ -12,7 +12,7 @@ Run from the project root. [Engine setup](../integration/README.md) prepares the
 .venv/Scripts/python.exe integration/run_pg.py "../../../../integration/test_engines.py" -s
 ```
 
-The integration creates separate Workflo and Nexus databases. It checks upgrade from the [initial migration](migrations/001_observation.sql), repeats the [P1 migration](migrations/002_control.sql) and [export migration](migrations/003_exports.sql), and restores 15 tables into a fresh schema under nexus_owner. The runtime uses nexus_runtime. It uses the real Workflo API in process and a Handrail test relay, with no real customer target. The temporary databases are removed after the test.
+The integration creates separate Workflo and Nexus databases. It checks upgrade from the [initial migration](migrations/001_observation.sql), reapplies migrations through [004](migrations/004_dispatch.sql), and restores 16 tables into a fresh schema under nexus_owner. The runtime uses nexus_runtime. It uses the real Workflo API in process and a Handrail test relay, with no real customer target. The temporary databases are removed after the test.
 
 The test checks idempotent creation, an altered request under the same key, wrong plan digest, simultaneous acceptance, tenant and project scope, immutable plan and event history, competing workers, an expired claim across database pool recreation, a single stored result, terminal-state protection, cancellation including an in-flight response, retries and revocation.
 
@@ -47,6 +47,14 @@ Start separate processes in the project root using the prepared virtual environm
 ~~~
 
 The API binds to 127.0.0.1. Use the once subcommand for a single poll. Supplying the native engine tokens, runtime DSN and configuration is required outside the disposable test. No permanent accounts, keys or services were installed.
+
+## Shadow dispatch upgrade
+
+Stop older workers and the API before upgrading. Apply migrations in order, including 004. Deploy the API and workers together. A shadow deployment requires `dispatch_public_hex` in the operator configuration. Set this to the 64 lowercase hex characters encoding the Ed25519 public key corresponding to the API signing seed. The worker uses only the public key. Keep the signing seed out of worker environments. Replan outstanding unsigned shadow plans before acceptance. Already queued unsigned work stops for review. Avoid running older workers against the upgraded queue.
+
+Acceptance stores the signed Nexus grant and the outbox job in the same transaction. Grants expire after at most five minutes, subject to the reviewer's shorter step-up and login deadlines. A change to the signing key, session, policy, scope or worker can invalidate queued work. The worker reserves exactly four ordered calls at most, covering inspection, proposal and the two native reads. It checks authority again at completion. Reservations count against the budget even if a process stops before the send. Reconcile ambiguous dispatches against native engine records before starting any new mission.
+
+The workflow view and audit download report grant digests, expiry and reserved calls. The private grant stays in the tenant-scoped database. This gate applies to the fixed shadow workflow. Workflo and Handrail continue to enforce native credentials.
 
 ## Mission API
 

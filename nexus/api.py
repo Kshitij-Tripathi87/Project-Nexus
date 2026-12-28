@@ -17,6 +17,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from nexus.audit import export
 from nexus.control import Conflict, Coordinator, Scope, digest, encode
+from nexus.dispatch import issue, projection
 from nexus.engines import ShadowPolicy, probe
 from nexus.events import Envelope, InvalidEvent, feed, ingest
 from nexus.observe import Binding, Unavailable, observe
@@ -40,6 +41,7 @@ class Config(Strict):
     worker_id: UUID
     grants: dict[Annotated[str, Field(pattern="^[a-f0-9]{64}$")], Grant]
     signing_id: str = Field(min_length=1, max_length=80)
+    dispatch_public_hex: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
     policy: ShadowPolicy | None = None
     enabled: bool = True
 
@@ -101,6 +103,7 @@ def project(m):
 
 def workflow(m, grant):
     state = m["state"]
+    dispatch = projection(m)
     nodes = []
     accepted = any(e["kind"] == "plan_accepted" for e in m["events"])
     for lane, step in zip(
@@ -129,12 +132,14 @@ def workflow(m, grant):
         "partial": m["result"] is None,
         "nodes": nodes,
         "plan_accepted": accepted,
+        "dispatch": dispatch,
         "edges": [
             {"from": a["node_id"], "to": b["node_id"], "kind": "depends_on"}
             for a, b in pairwise(nodes)
         ],
         "permissions": {
             "can_accept_plan": bool(authorized(grant))
+            and (m["plan"].get("profile") != "shadow.v1" or dispatch is not None)
             and state == "awaiting_plan"
             and m["expires"] > now(),
             "can_request_cancel": grant.role != "reader"
@@ -148,6 +153,11 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
     auth = HTTPBearer(auto_error=False)
     prefix = "/nexus/v1"
     s = config.scope
+    if config.policy and (
+        not config.dispatch_public_hex
+        or signer.public_key().public_bytes_raw().hex() != config.dispatch_public_hex
+    ):
+        raise ValueError("Shadow dispatch requires a matching verification key")
 
     def coordinator(actor, db=None):
         return Coordinator(
@@ -329,12 +339,20 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
                     raise Problem(404, "MISSION_NOT_FOUND")
                 if op == "accept" and body.plan_version != version:
                     raise Conflict("Incorrect revision")
+
+                def issue_grant():
+                    try:
+                        return issue(config, g, mid, body.plan_digest, signer, now())
+                    except ValueError:
+                        raise Problem(403, "DISPATCH_DENIED") from None
+
                 await tx.decide(
                     mid,
                     version,
                     op,
                     body.plan_digest if op == "accept" else None,
                     body.acceptance_reason if op == "accept" else body.reason,
+                    issue_grant=issue_grant,
                 )
             data = project(await tx.detail(mid))
             await db.execute(

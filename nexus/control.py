@@ -3,9 +3,11 @@
 import json
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from hashlib import sha256
 from uuid import UUID, uuid4
 
+from nexus.canonical import digest, encode
+from nexus.dispatch import TOOLS, expected_stage
+from nexus.dispatch import profile as dispatch_profile
 from nexus.engines import execute_shadow
 from nexus.observe import Binding, Rejected, Unavailable, observe
 
@@ -22,14 +24,6 @@ class Scope:
     environment: UUID
 
 
-def encode(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-
-
-def digest(value):
-    return "sha256:" + sha256(encode(value).encode()).hexdigest()
-
-
 MOVES = {
     "awaiting_plan": {
         "mission_replanned": {"awaiting_plan"},
@@ -44,6 +38,7 @@ MOVES = {
         "workflo_requested": {"queued"},
         "handrail_requested": {"queued"},
         "readback_requested": {"queued"},
+        "proposal_read_requested": {"queued"},
         "observation_unavailable": {"queued", "needs_review"},
         "dispatch_requires_reconciliation": {"needs_review"},
         "observation_recorded": {"observed"},
@@ -220,6 +215,7 @@ class Coordinator:
                     "record_observation",
                 ]
                 plan["policy_digest"] = digest(self.policy.model_dump())
+                plan["dispatch_profile"] = digest(dispatch_profile())
                 plan["source_commit"] = self.policy.source_commit
                 plan["action"] = "customer.set_support_tier"
                 plan["environment"] = self.policy.environment
@@ -283,7 +279,9 @@ class Coordinator:
             raise Conflict("Concurrent change")
         await self.event(db, m["id"], seq, kind, detail)
 
-    async def decide(self, mid, version, action, plan_digest=None, reason=None):
+    async def decide(
+        self, mid, version, action, plan_digest=None, reason=None, *, issue_grant=None
+    ):
         async with self.transaction() as db:
             m = await db.fetchrow(
                 "SELECT * FROM nexus.missions WHERE id=$1 FOR UPDATE", mid
@@ -309,6 +307,8 @@ class Coordinator:
                     or plan["policy_digest"] != digest(self.policy.model_dump())
                 ):
                     raise Conflict("Policy changed")
+                if plan.get("profile") == "shadow.v1":
+                    plan["dispatch_profile"] = digest(dispatch_profile())
                 await self.save_plan(db, mid, plan)
                 await self.advance(
                     db,
@@ -355,6 +355,23 @@ class Coordinator:
                 or body["policy_digest"] != digest(self.policy.model_dump())
             ):
                 raise Conflict("Policy changed")
+            acceptance = {"digest": plan_digest, "reason": reason}
+            if body.get("profile") == "shadow.v1":
+                if not issue_grant or body.get("dispatch_profile") != digest(
+                    dispatch_profile()
+                ):
+                    raise Conflict("Shadow profile requires fresh review")
+                grant = issue_grant()
+                await db.execute(
+                    "INSERT INTO nexus.dispatch_grants VALUES($1,$2,$3,$4)",
+                    self.scope.tenant,
+                    mid,
+                    version,
+                    encode(grant),
+                )
+                acceptance.update(
+                    grant_digest=digest(grant), expires_at=grant["expires_at"]
+                )
             await db.execute(
                 """INSERT INTO nexus.outbox(tenant,mission,revision,state)
                 VALUES($1,$2,$3,'ready')""",
@@ -367,7 +384,7 @@ class Coordinator:
                 m,
                 "queued",
                 "plan_accepted",
-                {"digest": plan_digest, "reason": reason},
+                acceptance,
             )
 
     async def claim(self):
@@ -456,6 +473,45 @@ class Coordinator:
         ):
             raise Conflict("Engine reference mismatch")
 
+    async def check_authority(self, db, mid, stage):
+        # The caller holds the mission row lock. Only committed reservations count.
+        row = await db.fetchrow(
+            """SELECT g.document, p.digest, p.body, e.actor, e.detail
+               FROM nexus.dispatch_grants g
+               JOIN nexus.outbox o USING (tenant, mission, revision)
+               JOIN nexus.plans p USING (tenant, mission, revision)
+               JOIN nexus.events e USING (tenant, mission)
+               WHERE g.mission=$1 AND e.kind='plan_accepted' AND p.expires_at>clock_timestamp()""",
+            mid,
+        )
+        if not row or not self.allowed:
+            raise Rejected("No current grant")
+        grant = json.loads(row["document"])
+        plan = json.loads(row["body"])
+        acceptance = json.loads(row["detail"])
+        if (
+            digest(plan) != row["digest"]
+            or plan.get("dispatch_profile") != digest(dispatch_profile())
+            or acceptance.get("digest") != row["digest"]
+            or acceptance.get("grant_digest") != digest(grant)
+            or not self.allowed(grant, row["actor"], mid, row["digest"])
+        ):
+            raise Rejected("Execution disabled")
+        if await db.fetchval(
+            "SELECT true FROM nexus.attention WHERE mission=$1 AND reason='reconciliation_required'",
+            mid,
+        ):
+            raise Rejected("Reconciliation required")
+        rows = await db.fetch(
+            "SELECT kind FROM nexus.events WHERE mission=$1 AND kind=ANY($2::text[]) ORDER BY seq",
+            mid,
+            [t + "_requested" for t in TOOLS],
+        )
+        history = tuple(r["kind"].removesuffix("_requested") for r in rows)
+        if not (history == TOOLS if stage is None else expected_stage(history, stage)):
+            raise Rejected("Unexpected dispatch stage")
+        return {"grant_digest": acceptance["grant_digest"], "call": len(history) + 1}
+
     async def checkpoint(self, mid, lease, stage, previous):
         async with self.transaction() as db:
             m = await db.fetchrow(
@@ -470,22 +526,16 @@ class Coordinator:
                 self.actor,
             ):
                 raise Conflict("Lost execution permission")
+            trace = await self.check_authority(db, mid, stage)
             if stage == "handrail":
                 await self.record_ref(db, mid, "workflo", previous.id)
             elif stage == "readback":
                 await self.record_ref(db, mid, "handrail", previous.proposal_id)
-            reviewer = await db.fetchval(
-                "SELECT actor FROM nexus.events WHERE mission=$1 AND kind='plan_accepted'",
-                mid,
-            )
-            if await db.fetchval(
-                "SELECT true FROM nexus.attention WHERE mission=$1 AND reason='reconciliation_required'",
-                mid,
-            ):
-                raise Rejected("Reconciliation required")
-            if not self.allowed or not self.allowed(reviewer):
-                raise Rejected("Execution disabled")
-            await self.advance(db, m, "queued", stage + "_requested", {})
+            if previous is not None:
+                trace["previous_result_digest"] = digest(
+                    previous.model_dump(mode="json")
+                )
+            await self.advance(db, m, "queued", stage + "_requested", trace)
 
     async def run_once(self):
         job = await self.claim()
@@ -516,6 +566,12 @@ class Coordinator:
             b = await self.binding(db, m["binding"], True)
             if b["revoked_at"]:
                 result = None
+            if shadow and result:
+                try:
+                    await self.check_authority(db, mid, None)
+                except Rejected:
+                    result = None
+                    permanent = True
             attempts = await db.fetchval(
                 """UPDATE nexus.outbox SET lease=NULL,
                 state=CASE WHEN $3 THEN 'done' WHEN attempts>=3 OR $4 THEN 'dead' ELSE 'ready' END,
@@ -554,7 +610,14 @@ class Coordinator:
                     result.model_dump_json(),
                 )
                 await self.advance(
-                    db, m, "observed", "observation_recorded", {"verdict": "unverified"}
+                    db,
+                    m,
+                    "observed",
+                    "observation_recorded",
+                    {
+                        "verdict": "unverified",
+                        "result_digest": digest(result.model_dump(mode="json")),
+                    },
                 )
             else:
                 state = (

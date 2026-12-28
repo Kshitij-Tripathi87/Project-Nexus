@@ -11,6 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from nexus.control import Conflict, digest, encode
+from nexus.dispatch import projection
 from nexus.events import sign
 
 SCHEMA = "nexus.audit.v1"
@@ -70,6 +71,7 @@ async def export(c, mid, kid, key, synthetic):
                 "plan_digest": m["digest"],
                 "source_commit": m["plan"].get("source_commit"),
                 "attention": m["attention"],
+                "dispatch": projection(m),
                 "timeline": timeline,
                 "references": [dict(r) for r in refs],
                 "observations": m["result"],

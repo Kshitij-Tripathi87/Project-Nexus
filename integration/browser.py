@@ -82,6 +82,9 @@ async def exercise_browser(app, worker, tokens, key, scope):
             )
             data = doc["manifest"]
             assert data["synthetic"] is True
+            assert data["dispatch"]["reserved_calls"] == 4
+            assert data["dispatch"]["grant_digest"].startswith("sha256:")
+            assert "session" not in json.dumps(data)
             assert data["state"] == "observed" and data["profile"] == "shadow.v1"
             assert {r["engine"] for r in data["references"]} == {"workflo", "handrail"}
             assert "Browser mission" not in json.dumps(doc)

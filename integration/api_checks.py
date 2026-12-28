@@ -7,12 +7,15 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from nexus.api import Config, Grant, build_api, now
-from nexus.control import Coordinator, Scope, digest, encode
+from nexus.control import Conflict, Coordinator, Scope, digest, encode
+from nexus.dispatch import TOOLS
 from nexus.engines import ShadowPolicy
 from nexus.events import sign
+from nexus.observe import Rejected
 from nexus.runtime import worker
 
 
@@ -64,6 +67,7 @@ async def exercise_api(binding, engines):
             grants=grants,
             binding_id=bid,
             signing_id="local",
+            dispatch_public_hex=key.public_key().public_bytes_raw().hex(),
             policy=policy,
         )
         c = worker(pool, config, engines, lambda: config)
@@ -264,6 +268,16 @@ async def exercise_api(binding, engines):
                 "data"
             ]
             assert len(replay) == cursor
+            calls = [
+                event for event in replay if event["event_type"].endswith("_requested")
+            ]
+            assert [event["event_type"] for event in calls] == [
+                t + "_requested" for t in TOOLS
+            ]
+            assert [event["payload"]["call"] for event in calls] == [1, 2, 3, 4]
+            assert all("previous_result_digest" in e["payload"] for e in calls[1:])
+            assert len({e["payload"]["grant_digest"] for e in calls}) == 1
+            assert "session" not in encode(replay)
             from nexus.audit import verify
 
             assert (await client.get(url + "/export")).status_code == 401
@@ -331,7 +345,19 @@ async def exercise_api(binding, engines):
             ).status_code == 202
             lost, lease, _, shadow = await c.claim()
             assert shadow and str(lost) == third["mission_id"]
-            await c.checkpoint(lost, lease, "workflo", None)
+            with pytest.raises(Rejected):
+                await c.checkpoint(lost, lease, "handrail", None)
+            with pytest.raises(Conflict):
+                await c.checkpoint(lost, uuid4(), "workflo", None)
+            duplicate = await asyncio.gather(
+                c.checkpoint(lost, lease, "workflo", None),
+                c.checkpoint(lost, lease, "workflo", None),
+                return_exceptions=True,
+            )
+            assert (
+                duplicate.count(None) == 1
+                and sum(isinstance(r, Rejected) for r in duplicate) == 1
+            )
             async with c.transaction() as db:
                 await db.execute(
                     "UPDATE nexus.outbox SET available_at=clock_timestamp() WHERE mission=$1",
@@ -341,6 +367,38 @@ async def exercise_api(binding, engines):
             blocked = await c.detail(lost)
             assert blocked["state"] == "needs_review" and blocked["result"] is None
             assert blocked["attention"] == ["dispatch_blocked"]
+            # Losing the original reviewer session during final readback invalidates the result.
+            fourth = (
+                await client.post(path, json=create, headers=headers(k="mission-04"))
+            ).json()["data"]
+            final_id = UUID(fourth["mission_id"])
+            accepted = await client.post(
+                path + "/" + str(final_id) + "/plan/accept",
+                json={**decision, "plan_digest": fourth["plan_digest"]},
+                headers=headers("reviewer"),
+            )
+            assert accepted.status_code == 202
+            checks = 0
+
+            def rotate():
+                nonlocal checks
+                checks += 1
+                if checks <= 4:
+                    return config
+                moved = dict(config.grants)
+                moved["b" * 64] = moved.pop(
+                    sha256(tokens["reviewer"].encode()).hexdigest()
+                )
+                return config.model_copy(update={"grants": moved})
+
+            assert await worker(pool, config, engines, rotate).run_once() == final_id
+            denied = await c.detail(final_id)
+            assert (
+                checks == 5
+                and denied["state"] == "needs_review"
+                and denied["result"] is None
+            )
+            assert await c.run_once() is None
             # A signed event cannot reopen a closed mission.
             assert (
                 await client.post(

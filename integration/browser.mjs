@@ -41,8 +41,10 @@ try {
   }
   await decide("Revise plan");
   await page.getByText("Plan · revision 2").waitFor();
+  await page.getByText("0 of 4 calls reserved").waitFor();
   await decide("Accept plan");
   await page.getByText("Engine observations").waitFor({ timeout: 30000 });
+  await page.getByText("4 of 4 calls reserved").waitFor();
   await page.getByText("unverified", { exact: true }).waitFor();
   const download = page.waitForEvent("download");
   await button("Export evidence").click();
