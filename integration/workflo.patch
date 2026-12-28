@@ -1,0 +1,98 @@
+diff --git a/apps/control-plane/app/services/agent_mission_service.py b/apps/control-plane/app/services/agent_mission_service.py
+index 7d0411542beb31af88c24b6d8566b6911b7f29a4..c7c259f14ce2ddee66b9b9c5d94d3db2dda375c9 100644
+--- a/apps/control-plane/app/services/agent_mission_service.py
++++ b/apps/control-plane/app/services/agent_mission_service.py
+@@ -58,13 +58,43 @@ def _now() -> datetime:
+     return datetime.now(UTC).replace(tzinfo=None)
+ 
+ 
++def _private_tempfile(folder: Path) -> tuple[int, str]:
++    if os.name != "nt":
++        return tempfile.mkstemp(dir=folder)
++
++    # Install an explicit user-only DACL at creation, before any bytes exist.
++    import msvcrt
++
++    import ntsecuritycon
++    import win32api
++    import win32con
++    import win32file
++    import win32security as security
++
++    path = str(folder / (uuid.uuid4().hex + ".tmp"))
++    token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
++    sid = security.GetTokenInformation(token, security.TokenUser)[0]
++    acl = security.ACL()
++    acl.AddAccessAllowedAce(security.ACL_REVISION, ntsecuritycon.FILE_ALL_ACCESS, sid)
++    attributes = security.SECURITY_ATTRIBUTES()
++    sd = attributes.SECURITY_DESCRIPTOR
++    sd.SetSecurityDescriptorDacl(True, acl, False)
++    sd.SetSecurityDescriptorControl(0x1000, 0x1000)  # SE_DACL_PROTECTED
++    attributes.bInheritHandle = False
++    handle = win32file.CreateFile(
++        path, win32con.GENERIC_WRITE, 0, attributes,
++        win32con.CREATE_NEW, win32con.FILE_ATTRIBUTE_NORMAL, None,
++    )
++    return msvcrt.open_osfhandle(handle.Detach(), os.O_WRONLY | os.O_BINARY), path
++
++
+ def _mission_evidence_artifact(mission_id: str, evidence: bytes) -> str:
+     """Store the bounded DEVELOPMENT_ONLY evidence file privately."""
+     folder = _evidence_dir() / "missions"
+     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+     path = folder / f"{mission_id}.json"
+     # Publish only a complete, private file on the same filesystem.
+-    fd, temporary = tempfile.mkstemp(dir=folder)
++    fd, temporary = _private_tempfile(folder)
+     try:
+         with os.fdopen(fd, "wb") as stream:
+             stream.write(evidence)
+diff --git a/apps/control-plane/pyproject.toml b/apps/control-plane/pyproject.toml
+index 895dbc7c70401e5768bf9dc166792dea2c278a2f..d5cb5c83aae9d95c8b23bf0ff03c8930799c2edd 100644
+--- a/apps/control-plane/pyproject.toml
++++ b/apps/control-plane/pyproject.toml
+@@ -10,6 +10,7 @@ requires-python = ">=3.11"
+ license = { text = "Apache-2.0" }
+ authors = [{ name = "workflo" }]
+ dependencies = [
++    "pywin32>=312; sys_platform == 'win32'",
+     "fastapi>=0.109.0",
+     "uvicorn[standard]>=0.27.0",
+     "sqlalchemy[asyncio]>=2.0.0",
+diff --git a/apps/control-plane/tests/test_agent_missions.py b/apps/control-plane/tests/test_agent_missions.py
+index 7f9b9d55951843d6c271565dcd6dd32913d9c791..237a67fdc4ee81dd78384aa1853fd8fc8390d413 100644
+--- a/apps/control-plane/tests/test_agent_missions.py
++++ b/apps/control-plane/tests/test_agent_missions.py
+@@ -8,6 +8,7 @@ Receipt dimensions.
+ """
+ 
+ import asyncio
++import os
+ from uuid import uuid4
+ 
+ import pytest
+@@ -340,7 +341,23 @@ async def test_mission_retry_after_interruption(
+     files = list((tmp_path / "missions").iterdir())
+     assert len(files) == 1
+     assert files[0].name == retry.json()["id"] + ".json"
+-    assert files[0].stat().st_mode & 0o077 == 0
++    if os.name == "nt":
++        import ntsecuritycon
++        import win32api
++        import win32con
++        import win32security as security
++
++        token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
++        user = security.GetTokenInformation(token, security.TokenUser)[0]
++        sd = security.GetFileSecurity(str(files[0]), security.DACL_SECURITY_INFORMATION)
++        acl = sd.GetSecurityDescriptorDacl()
++        assert sd.GetSecurityDescriptorControl()[0] & 0x1000
++        assert acl is not None and acl.GetAceCount() == 1
++        (kind, flags), mask, sid = acl.GetAce(0)
++        assert (kind, flags) == (security.ACCESS_ALLOWED_ACE_TYPE, 0)
++        assert sid == user and mask == ntsecuritycon.FILE_ALL_ACCESS
++    else:
++        assert files[0].stat().st_mode & 0o077 == 0
+ 
+ 
+ async def test_twelve_accounts_two_tenants_mission_permissions(

@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "Grant": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "format": "uuid",
+          "title": "Actor",
+          "type": "string"
+        },
+        "audience": {
+          "const": "nexus.v1",
+          "title": "Audience",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "reader",
+            "engineer",
+            "reviewer"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "expires": {
+          "format": "date-time",
+          "title": "Expires",
+          "type": "string"
+        },
+        "step_up_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Up Until"
+        }
+      },
+      "required": [
+        "actor",
+        "audience",
+        "role",
+        "expires"
+      ],
+      "title": "Grant",
+      "type": "object"
+    },
+    "Peer": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "enum": [
+            "workflo",
+            "handrail"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "key_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Key Id",
+          "type": "string"
+        },
+        "public_hex": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Public Hex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine",
+        "key_id",
+        "public_hex"
+      ],
+      "title": "Peer",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "tenant": {
+          "format": "uuid",
+          "title": "Tenant",
+          "type": "string"
+        },
+        "workspace": {
+          "format": "uuid",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "project": {
+          "format": "uuid",
+          "title": "Project",
+          "type": "string"
+        },
+        "environment": {
+          "format": "uuid",
+          "title": "Environment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant",
+        "workspace",
+        "project",
+        "environment"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "ShadowPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "source_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Source Commit",
+          "type": "string"
+        },
+        "customer_id": {
+          "pattern": "^cus_[a-zA-Z0-9_-]{1,64}$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "environment": {
+          "const": "staging",
+          "title": "Environment",
+          "type": "string"
+        },
+        "support_tier": {
+          "const": "priority",
+          "title": "Support Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_commit",
+        "customer_id",
+        "environment",
+        "support_tier"
+      ],
+      "title": "ShadowPolicy",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "binding_id": {
+      "format": "uuid",
+      "title": "Binding Id",
+      "type": "string"
+    },
+    "worker_id": {
+      "format": "uuid",
+      "title": "Worker Id",
+      "type": "string"
+    },
+    "grants": {
+      "patternProperties": {
+        "^[a-f0-9]{64}$": {
+          "$ref": "#/$defs/Grant"
+        }
+      },
+      "title": "Grants",
+      "type": "object"
+    },
+    "signing_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Signing Id",
+      "type": "string"
+    },
+    "policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ShadowPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "peers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Peer"
+      },
+      "title": "Peers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scope",
+    "binding_id",
+    "worker_id",
+    "grants",
+    "signing_id"
+  ],
+  "title": "Deployment",
+  "type": "object"
+}

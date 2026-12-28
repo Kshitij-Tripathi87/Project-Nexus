@@ -1,0 +1,135 @@
+"""Loopback API or private queue worker. Start one process for each role."""
+
+import argparse
+import asyncio
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+import asyncpg
+import httpx
+import uvicorn
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
+from pydantic import Field
+
+from nexus.api import Config, Strict, authorized, build_api
+from nexus.control import Conflict, Coordinator
+from nexus.observe import origin
+
+
+class Peer(Strict):
+    engine: Literal["workflo", "handrail"]
+    key_id: str = Field(min_length=1, max_length=80)
+    public_hex: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class Deployment(Config):
+    peers: tuple[Peer, ...] = ()
+
+
+def load():
+    return Deployment.model_validate_json(Path(os.environ["NEXUS_CONFIG"]).read_bytes())
+
+
+def worker(pool, cfg, engines, current):
+    def permitted(actor):
+        active = current()
+        return (
+            active.enabled
+            and active.binding_id == cfg.binding_id
+            and active.scope == cfg.scope
+            and active.policy == cfg.policy
+            and any(g.actor == actor and authorized(g) for g in active.grants.values())
+        )
+
+    return Coordinator(
+        pool,
+        cfg.scope,
+        cfg.worker_id,
+        engines,
+        bound=cfg.binding_id,
+        policy=cfg.policy,
+        allowed=permitted,
+    )
+
+
+@asynccontextmanager
+async def connections():
+    wf, hr = origin("WORKFLO_ORIGIN"), origin("HANDRAIL_ORIGIN")
+    if wf == hr or os.environ["WORKFLO_TOKEN"] == os.environ["HANDRAIL_TOKEN"]:
+        raise ValueError("Distinct engine identities required")
+    async with (
+        asyncpg.create_pool(
+            os.environ["NEXUS_DSN"], min_size=1, max_size=8, command_timeout=20
+        ) as pool,
+        httpx.AsyncClient(base_url=wf, trust_env=False) as workflo,
+        httpx.AsyncClient(base_url=hr, trust_env=False) as handrail,
+    ):
+        if not await pool.fetchval("""SELECT current_user='nexus_runtime' AND NOT rolsuper AND NOT rolbypassrls
+             AND to_regclass('nexus.inbox') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
+            raise ValueError("Restricted migrated database required")
+        yield (
+            pool,
+            (
+                workflo,
+                handrail,
+                os.environ["WORKFLO_TOKEN"],
+                os.environ["HANDRAIL_TOKEN"],
+            ),
+        )
+
+
+async def run(mode, port):
+    async with connections() as (pool, engines):
+        cfg = load()
+        if mode == "api":
+            signer = Ed25519PrivateKey.from_private_bytes(
+                bytes.fromhex(os.environ["NEXUS_SIGNING_HEX"])
+            )
+            keys = {
+                (p.engine, p.key_id): Ed25519PublicKey.from_public_bytes(
+                    bytes.fromhex(p.public_hex)
+                )
+                for p in cfg.peers
+            }
+            if len(keys) != len(cfg.peers):
+                raise ValueError("Duplicate event key")
+            app = build_api(pool, cfg, engines, signer, keys, current=load)
+            await uvicorn.Server(
+                uvicorn.Config(
+                    app,
+                    host="127.0.0.1",
+                    port=port,
+                    access_log=False,
+                    proxy_headers=False,
+                )
+            ).serve()
+            return
+        while True:
+            cfg = load()
+            if cfg.enabled:
+                try:
+                    await worker(pool, cfg, engines, load).run_once()
+                except Conflict:
+                    # Cancellation or a concurrent claim won. Do not replay a command.
+                    pass
+            if mode == "once":
+                return
+            await asyncio.sleep(1)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["api", "worker", "once"])
+    parser.add_argument("--port", type=int, default=8090)
+    args = parser.parse_args()
+    try:
+        asyncio.run(run(args.mode, args.port))
+    except (OSError, ValueError, KeyError, asyncpg.PostgresError, httpx.InvalidURL):
+        raise SystemExit(
+            "Check Nexus configuration, schema and service availability."
+        ) from None
