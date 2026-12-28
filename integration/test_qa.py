@@ -63,6 +63,7 @@ def test_host_evidence_required_for_qa():
         "sha256:" + "b" * 64,
         100,
         200,
+        sandbox_id="fixture",
     )
     parsed = RunReport(
         sandbox_id="fixture",
@@ -101,6 +102,25 @@ def test_host_evidence_required_for_qa():
         receipt_digest=host.receipt_digest,
     )
     assert assess(scope, claim, report, host, 150) == "pass"
+    # Even an internally consistent upload cannot substitute an unidentified run.
+    for change in (
+        {"run_id": None},
+        {"run_id": ""},
+        {"sandbox_id": ""},
+        {"sandbox_id": "other"},
+    ):
+        altered = parsed.model_copy(update=change).model_dump_json().encode()
+        fingerprint = sha256_digest(altered)
+        assert (
+            assess(
+                scope,
+                claim.model_copy(update={"report_digest": fingerprint}),
+                altered,
+                replace(host, report_digest=fingerprint),
+                150,
+            )
+            == "inconclusive"
+        )
     for record in (
         None,
         replace(host, scope=replace(scope, attempt=uuid4())),

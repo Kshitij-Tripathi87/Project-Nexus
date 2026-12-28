@@ -1,0 +1,44 @@
+# Production gap register
+
+Decision basis is the [frozen pilot](PILOT_PRESERVATION_REGISTER.md), [architecture decisions 01–10](06_IMPLEMENTATION_ROADMAP.md), [pilot plan](PILOT_12_DAY_EXECUTION_PLAN.md) and Workflo ADR-0022. Test names refer to integration/ unless prefixed WF for the pinned Workflo tree. A local check covers only the behavior it exercised. Status is for production qualification.
+
+| ID · owner · status | Existing implementation and tests | Dependency, missing work and required proof |
+|---|---|---|
+| I1 · Workflo · BLOCKED | WF worker/src/workflo_worker_host/{admission,manager,slice,firecracker_client}.py. WF worker/tests/{test_admission,test_manager,test_slice}.py and integration/test_kvm_boot.py | Dedicated Linux/KVM service identity, release-pinned Firecracker, jailer, guest images and signed assignments. Reproduce boot and shutdown on qualified hardware. Missing prerequisites must deny work. No Docker or namespace fallback. **Gate B qualification procedure defined in [GATE_B_QUALIFICATION_PROCEDURE.md](GATE_B_QUALIFICATION_PROCEDURE.md).** |
+| I2 · Workflo · BLOCKED | WF admission.check_eligibility, network.py, manager.py, vsock_channel.py. Host results in D | I1 plus independent measurement of enforced CPU, memory, process, disk, wall time, private scratch, default-deny egress and separation between attempts. Demonstrate cancellation, outage and forced cleanup. A fixture boot alone cannot qualify these controls. |
+| I3 · Nexus and Workflo · PARTIAL | nexus/dispatch.py, control.py, WF contracts/agentic.py. test_dispatch.py, api_checks.py | Four bounded shadow calls only. Bind real tasks to sandbox identity, exact paths, tool budgets and non-delegable credentials. Fence encrypted checkpoints against stale grants and lease epochs. Demonstrate revocation and restart without duplicated effects. |
+| I4 · Workflo evidence, Nexus verification · PARTIAL | WF contracts/receipt.py, WF sandbox_isolation/dev_receipt.py, nexus/qa.py and test_qa.py | I1–I3. Authenticate production host provenance, exact source, image, attempt, report and all cleanup checks. Require protected evidence store, independent review, retained proof and stale/replay rejection. A boolean host flag alone is insufficient. **Offline receipt consistency check added in nexus/isolation.py with negative tests in integration/test_isolation.py (test suites: 120 passed).** |
+| R1 · Workflo · BLOCKED | nexus/engines.py admission inspection, test_p1.py, WF app/services/agent_mission_service.py | I1–I4. Bind ticket to authorized repository, reproduce defect, record investigation, diagnosis and accepted plan separately. Produce reviewable bounded diff and reproducible before/after tests against immutable commits. |
+| R2 · Nexus and Workflo · NOT RUN | WF contracts/agentic.py and nexus/dispatch.py. No production agent benchmark | Before inference, enforce provider consent, classification, model and spend caps, tenant-scoped memory provenance, deletion and revocation. Test outages, task restart and evaluation gates without expanding authority. |
+| R3 · Release owner · BLOCKED | nexus/control.py records plan decisions only. test_p1.py | R1 plus identity controls. Require independent review of the exact diff, protected merge approval, artifact build provenance and separate deployment authorization. Test invalidation on revision changes. |
+| D1 · Release system · BLOCKED | engines.WorkfloResult checks commit only. test_p1.py rejects wrong commit | R3. Bind tested artifact digest to source, run, plan, environment and signed rollout identity. Reject wrong digest, target, signer, stale receipt and replay. |
+| D2 · Independent runtime observer · BLOCKED | engines.probe reports control-plane liveness. api_checks.py | D1. Independently observe serving image and health after rollout. Detect partial rollout or rollback. CI, a deployment command or a health response alone cannot mark deployed. |
+| H1 · Handrail · BLOCKED | engines.execute_shadow, shadow.mts, test_engines.py | D2, identity controls and Handrail live authorization. Enforce typed single-record action, argument digest, policy, immutable preview and row version, fresh independent human approval and expiry. Deny agent/self approval and changes after review. |
+| H2 · Handrail Edge · BLOCKED | integration/handrail.patch, shadow.mts, control.checkpoint | H1. Test scoped one-use execution, unknown effects, duplicate requests and outage recovery. Require authoritative readback, halt on stale C after A/B, leave D/E untouched, reconcile before retry and independently authorize conditional undo. Preserve native emergency controls during Nexus outage. |
+| E1 · Identity owner · PARTIAL | api.Grant, principal, runtime.worker and test_dispatch.py | Confirm customer IdP requirements. Prefer OIDC for web and CLI with server-side session management. Evaluate SAML through an enterprise broker if required. Validate issuer, audience, tenant membership, MFA freshness, recovery and session withdrawal at API and worker. No customer IdP configured. |
+| E2 · Nexus administration · PARTIAL | api.Config, control.Scope and RLS. test_engines.py, api_checks.py | Before multi-tenant exposure, enforce organization and workspace roles per resource, provisioning, deprovisioning, admin audit, session invalidation, per-tenant quotas, retention and deletion. Test pooled connections and cross-tenant data lifecycle with separate identities. |
+| O1 · Operations · PARTIAL | recovery.py, runtime.py, audit.py, .github/workflows/nexus.yml | Before any production release, provision key rotation, monitored backups, disaster restore with reconciliation, error budgets, alerts, incident response, rollback and load tests. Require independent security review, exact release SHA and retained artifacts. |
+
+## Windows host qualification investigation
+
+The 26 Windows failures were forensically investigated on this host on 2026-12-28.
+
+**Result:** 25 platform incompatibility (admission gate blocks before any behavior under test is reached), 1 test harness defect (test_fully_qualified_host_is_eligible performs a real filesystem probe against a Linux-only fixture path). No genuine implementation defects found.
+
+**Full classification:** See [windows-failure-classification.md](../integration/windows-failure-classification.md).
+
+The Workflo admission controller correctly fail-closes on Windows: checks for Linux platform, KVM, Firecracker path/version, jailer path/version, guest image allowlist, resource capacity, host health all fail closed. The 26 tests that fail are tests designed to run on a provisioned Linux/KVM host (nftables, vsock/AF_UNIX, scratch disk creation, teardown verification). No assertions were suppressed or replaced.
+
+## Order and first change boundary
+
+Freeze the pilot before editing code. Address I1–I4 first. Identity and operational controls can proceed alongside isolation but must precede customer access. Keep R1–R3, D1–D2 and H1–H2 closed until dependencies have independent proof. Defer additional model providers, fleet scheduling, visual polish and billing expansion.
+
+The first local increment targets I4. Reuse Workflo v5 and its teardown schema in an offline Nexus evidence check, add negative tests and tighten QA correlation. Limit code to Nexus verification and integration tests. No schema migration, engine edit, production credentials, agent dispatch, business action, role elevation or deployment. Acceptance requires rejection of missing identity, alternate runtime, signer or artifact substitution, incomplete teardown and stale evidence. A successful check may report receipt consistency only. Independent review and real-host evidence remain release gates. Roll back by reverting this increment alone before promotion.
+
+## Release assessment summary (2026-12-28)
+
+- **VERIFIED:** 120 integration/receipt/QA tests pass; 2 Node tests pass; Ruff passes. Offline receipt consistency check rejects 34 adversarial mutations (test_isolation.py).
+- **FAILED:** 26 Windows host qualification tests, classified as 25 platform incompatibility + 1 test harness defect. Not implementation defects.
+- **BLOCKED:** Real Firecracker/KVM execution. No Linux/KVM host available with pinned binaries, guest images, nftables. Gate B open.
+- **NOT RUN:** Adversarial isolation tests (egress, filesystem, crash recovery), independent security review, two-host recovery drills, release sign-off.
+- **RELEASE:** NO-GO until Gate B is qualified on real hardware and independent security review completes.
