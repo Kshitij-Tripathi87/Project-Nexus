@@ -22,6 +22,7 @@ TABLES = (
     "idempotency",
     "inbox",
     "deliveries",
+    "exports",
 )
 
 

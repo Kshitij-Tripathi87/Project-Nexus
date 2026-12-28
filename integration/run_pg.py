@@ -175,10 +175,18 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            cases = sys.argv[1:] or [
-                "tests/test_agent_missions.py",
-                str(ROOT / "integration/test_engines.py"),
-            ]
+            if sys.argv[1:] in (["--browser"], ["--pilot"]):
+                if sys.argv[1] == "--pilot" and not sys.stdin.isatty():
+                    sys.exit("Pilot requires an interactive terminal.")
+                env["NEXUS_BROWSER"] = "test" if sys.argv[1] == "--browser" else "pilot"
+                if os.getenv("CHROME_PATH"):
+                    env["CHROME_PATH"] = os.environ["CHROME_PATH"]
+                cases = [str(ROOT / "integration/test_engines.py"), "-s"]
+            else:
+                cases = sys.argv[1:] or [
+                    "tests/test_agent_missions.py",
+                    str(ROOT / "integration/test_engines.py"),
+                ]
             result = subprocess.call(
                 [
                     sys.executable,

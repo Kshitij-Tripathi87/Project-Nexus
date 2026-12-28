@@ -23,6 +23,20 @@ async def exercise_api(binding, engines):
     tokens = {
         name: secrets.token_urlsafe(32) for name in ("reader", "engineer", "reviewer")
     }
+    if os.getenv("NEXUS_BROWSER") == "pilot":
+        from getpass import getpass
+
+        secret = getpass(
+            "Choose a disposable access token (16+ ASCII characters, no spaces): "
+        )
+        if (
+            not secret.isascii()
+            or not secret.isprintable()
+            or " " in secret
+            or len(secret) < 16
+        ):
+            raise ValueError("Invalid pilot token")
+        tokens["reviewer"] = secret
     grants = {
         sha256(t.encode()).hexdigest(): Grant(
             actor=uuid4(),
@@ -54,8 +68,18 @@ async def exercise_api(binding, engines):
         )
         c = worker(pool, config, engines, lambda: config)
         app = build_api(
-            pool, config, engines, key, {("handrail", "edge"): sender.public_key()}
+            pool,
+            config,
+            engines,
+            key,
+            {("handrail", "edge"): sender.public_key()},
+            synthetic=True,
         )
+        if os.getenv("NEXUS_BROWSER") in ("test", "pilot"):
+            from integration.browser import exercise_browser
+
+            await exercise_browser(app, c, tokens, key, scope)
+            return
         async with httpx.AsyncClient(
             base_url="http://test", transport=httpx.ASGITransport(app=app)
         ) as client:
@@ -240,6 +264,32 @@ async def exercise_api(binding, engines):
                 "data"
             ]
             assert len(replay) == cursor
+            from nexus.audit import verify
+
+            assert (await client.get(url + "/export")).status_code == 401
+            snapshot = (
+                await client.get(url + "/export", headers=headers("reader"))
+            ).json()["data"]
+            assert (
+                verify(snapshot, key.public_key(), scope.tenant, UUID(mid), cursor)
+                == snapshot["digest"]
+            )
+            assert "Shadow only" not in encode(snapshot)
+            assert "Check tier eligibility" not in encode(snapshot)
+            async with c.transaction() as db:
+                entry = await db.fetchrow(
+                    "SELECT * FROM nexus.exports WHERE id=$1",
+                    UUID(snapshot["manifest"]["export_id"]),
+                )
+                assert entry["digest"] == snapshot["digest"]
+                assert (
+                    entry["actor"]
+                    == grants[sha256(tokens["reader"].encode()).hexdigest()].actor
+                )
+                await db.execute(
+                    "SELECT set_config('nexus.tenant',$1,true)", str(uuid4())
+                )
+                assert await db.fetchval("SELECT count(*) FROM nexus.exports") == 0
             assert (await client.get(url + "/events", headers=headers())).json()[
                 "data"
             ] == replay

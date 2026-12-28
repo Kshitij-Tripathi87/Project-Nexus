@@ -203,6 +203,49 @@
         }
       }
     },
+    "/nexus/v1/missions/{mid}/export": {
+      "get": {
+        "summary": "Snapshot",
+        "operationId": "snapshot_nexus_v1_missions__mid__export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nexus/v1/missions/{mid}/workflow": {
       "get": {
         "summary": "Canvas",

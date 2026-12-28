@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
 from nexus.api import Config, Strict, authorized, build_api
@@ -83,6 +84,12 @@ async def connections():
         )
 
 
+def mount_console(app):
+    directory = Path(__file__).resolve().parents[1] / "dist" / "console"
+    if (directory / "index.html").is_file():
+        app.mount("/console", StaticFiles(directory=directory, html=True), name="console")
+
+
 async def run(mode, port):
     async with connections() as (pool, engines):
         cfg = load()
@@ -99,6 +106,7 @@ async def run(mode, port):
             if len(keys) != len(cfg.peers):
                 raise ValueError("Duplicate event key")
             app = build_api(pool, cfg, engines, signer, keys, current=load)
+            mount_console(app)
             await uvicorn.Server(
                 uvicorn.Config(
                     app,

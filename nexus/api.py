@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from nexus.audit import export
 from nexus.control import Conflict, Coordinator, Scope, digest, encode
 from nexus.engines import ShadowPolicy, probe
 from nexus.events import Envelope, InvalidEvent, feed, ingest
@@ -142,7 +143,7 @@ def workflow(m, grant):
     }
 
 
-def build_api(pool, config, engines, signer, keys, current=None):
+def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=False):
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
     auth = HTTPBearer(auto_error=False)
     prefix = "/nexus/v1"
@@ -225,6 +226,10 @@ def build_api(pool, config, engines, signer, keys, current=None):
         except (asyncpg.PostgresError, TimeoutError, OSError):
             return problem(req, 503, "STORAGE_UNAVAILABLE")
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Request-ID"] = req.state.rid
         return response
 
@@ -252,7 +257,17 @@ def build_api(pool, config, engines, signer, keys, current=None):
 
     @api.get(prefix + "/me")
     async def me(req: Request, g: Grant = identity):
-        return result(req, {"actor": g.actor, "role": g.role, "scope": s})
+        return result(
+            req,
+            {
+                "actor": g.actor,
+                "role": g.role,
+                "scope": s,
+                "enabled": config.enabled,
+                "shadow_available": config.policy is not None,
+                "synthetic": synthetic,
+            },
+        )
 
     @api.get(prefix + "/health/engines")
     async def health(req: Request, g: Grant = identity):
@@ -352,7 +367,9 @@ def build_api(pool, config, engines, signer, keys, current=None):
         async with c.transaction() as db:
             await c.binding(db, config.binding_id, True)
             rows = await db.fetch(
-                """SELECT id AS mission_id,intent,state,version,created_at FROM nexus.missions
+                """SELECT id AS mission_id,intent,state,version,created_at,
+                EXISTS(SELECT 1 FROM nexus.attention a WHERE a.mission=nexus.missions.id) AS attention
+                FROM nexus.missions
                 WHERE binding=$1 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3""",
                 config.binding_id,
                 cursor,
@@ -373,6 +390,15 @@ def build_api(pool, config, engines, signer, keys, current=None):
     @api.get(prefix + "/missions/{mid}")
     async def detail(req: Request, mid: UUID, g: Grant = identity):
         return result(req, project(await load(mid, g)))
+
+    @api.get(prefix + "/missions/{mid}/export")
+    async def snapshot(req: Request, mid: UUID, g: Grant = identity):
+        return result(
+            req,
+            await export(
+                coordinator(g.actor), mid, config.signing_id, signer, synthetic
+            ),
+        )
 
     @api.get(prefix + "/missions/{mid}/workflow")
     async def canvas(req: Request, mid: UUID, g: Grant = identity):
