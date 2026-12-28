@@ -22,6 +22,8 @@ TABLES = (
     "idempotency",
     "inbox",
     "deliveries",
+    "exports",
+    "dispatch_grants",
 )
 
 

@@ -12,7 +12,7 @@ Run from the project root. [Engine setup](../integration/README.md) prepares the
 .venv/Scripts/python.exe integration/run_pg.py "../../../../integration/test_engines.py" -s
 ```
 
-The integration creates separate Workflo and Nexus databases. It checks upgrade from the [initial migration](migrations/001_observation.sql), runs the [P1 migration](migrations/002_control.sql) twice and restores the 14 tables into a fresh schema under nexus_owner and exercises the runtime as nexus_runtime. It uses the real Workflo API in process and a Handrail test relay, with no real customer target. The temporary databases are removed after the test.
+The integration creates separate Workflo and Nexus databases. It checks upgrade from the [initial migration](migrations/001_observation.sql), reapplies migrations through [004](migrations/004_dispatch.sql), and restores 16 tables into a fresh schema under nexus_owner. The runtime uses nexus_runtime. It uses the real Workflo API in process and a Handrail test relay, with no real customer target. The temporary databases are removed after the test.
 
 The test checks idempotent creation, an altered request under the same key, wrong plan digest, simultaneous acceptance, tenant and project scope, immutable plan and event history, competing workers, an expired claim across database pool recreation, a single stored result, terminal-state protection, cancellation including an in-flight response, retries and revocation.
 
@@ -48,6 +48,14 @@ Start separate processes in the project root using the prepared virtual environm
 
 The API binds to 127.0.0.1. Use the once subcommand for a single poll. Supplying the native engine tokens, runtime DSN and configuration is required outside the disposable test. No permanent accounts, keys or services were installed.
 
+## Shadow dispatch upgrade
+
+Stop older workers and the API before upgrading. Apply migrations in order, including 004. Deploy the API and workers together. A shadow deployment requires `dispatch_public_hex` in the operator configuration. Set this to the 64 lowercase hex characters encoding the Ed25519 public key corresponding to the API signing seed. The worker uses only the public key. Keep the signing seed out of worker environments. Replan outstanding unsigned shadow plans before acceptance. Already queued unsigned work stops for review. Avoid running older workers against the upgraded queue.
+
+Acceptance stores the signed Nexus grant and the outbox job in the same transaction. Grants expire after at most five minutes, subject to the reviewer's shorter step-up and login deadlines. A change to the signing key, session, policy, scope or worker can invalidate queued work. The worker reserves exactly four ordered calls at most, covering inspection, proposal and the two native reads. It checks authority again at completion. Reservations count against the budget even if a process stops before the send. Reconcile ambiguous dispatches against native engine records before starting any new mission.
+
+The workflow view and audit download report grant digests, expiry and reserved calls. The private grant stays in the tenant-scoped database. This gate applies to the fixed shadow workflow. Workflo and Handrail continue to enforce native credentials.
+
 ## Mission API
 
 All public paths use /nexus/v1. GET /me returns the provisioned identity and scope. GET /health/engines probes both native liveness routes. Liveness alone does not establish authorization or production readiness.
@@ -59,6 +67,8 @@ GET /missions lists missions by UUID cursor. GET /missions/{id} returns the curr
 POST /missions/{id}/replan and /cancel take a reason. POST /missions/{id}/plan/accept requires plan_version, plan_digest and acceptance_reason. For all three use If-Match with the quoted decimal mission version, for example "2". Replanning creates a new immutable revision of the same bounded workflow. Plan lifetime is one hour. No Nexus endpoint approves, applies or reverses a target change.
 
 ## Signing and recovery
+
+The [mission console](../README.md#authenticated-mission-console) runs on the same origin as the API. After applying migration 003, any scoped reader can download a snapshot via GET /nexus/v1/missions/{id}/export. A successful issuance records the actor, export ID, mission version, digest and timestamps in the tenant's append-only exports table. This tracks issuance only. A network interruption can occur after commit. No mission transition is emitted. The signed nexus.audit.v1 envelope uses the Nexus projection key and canonical encoding. The offline verifier requires an externally pinned public key, tenant, mission ID and version. Its 24-hour validity window limits acceptance of old snapshots. Downloaded files remain readable after expiry. Key revocation and current version lookup are operator responsibilities.
 
 POST /internal/v1/events requires a signed version 1.0 envelope from the pinned engine key. The supported facts are workflo.step.completed, handrail.preview.ready and handrail.reconciliation.required. Sign the normalized Pydantic JSON model without signature using Ed25519 over UTF-8, sorted keys, compact separators and ASCII escaping. Timestamps use UTC with Z in the incoming examples. The payload digest uses SHA-256 with the sha256: prefix over the same JSON encoding. See [the executable example](../integration/api_checks.py). The receiver validates the audience, key, tenant, mission, native record, digest and per-engine sequence. New facts have a one-day freshness window and 60 seconds of clock skew. Replay of the same ID and body is harmless. Unrecognized contracts fail closed. Gaps require redelivery starting at the missing sequence.
 

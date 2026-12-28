@@ -9,6 +9,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import AwareDatetime, BaseModel, Field
 
+from nexus.canonical import sign
 from nexus.control import Conflict, digest, encode
 
 
@@ -39,10 +40,6 @@ class Envelope(BaseModel, extra="forbid"):
     payload: Fact
     payload_digest: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
     signature: str = Field(pattern=r"^[a-f0-9]{128}$")
-
-
-def sign(body, key):
-    return {**body, "signature": key.sign(encode(body).encode()).hex()}
 
 
 def verify(event, keys, tenant):

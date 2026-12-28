@@ -17,6 +17,7 @@ CP = ROOT / ".engines/workflo/apps/control-plane"
 
 
 def run():
+    standalone = sys.argv[1:] == ["--nexus"]
     local = ROOT / ".engines" / "pg-bin.txt"
     configured = os.getenv("PG_BIN") or (
         local.read_text().strip() if local.exists() else ""
@@ -27,7 +28,9 @@ def run():
         )
     tools = Path(configured).resolve(strict=True)
     password = secrets.token_hex(24)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".engines") as tmp:
+    with tempfile.TemporaryDirectory(
+        dir=None if standalone else ROOT / ".engines"
+    ) as tmp:
         folder = Path(tmp)
         data = folder / "db"
         pw = folder / "init"
@@ -51,8 +54,19 @@ def run():
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
+        # Keep Unix socket files inside the private fixture directory on Linux CI.
+        sockets = [] if os.name == "nt" else ["-k", folder]
         pg = subprocess.Popen(
-            [tools / "postgres", "-D", data, "-h", "127.0.0.1", "-p", str(port)]
+            [
+                tools / "postgres",
+                "-D",
+                data,
+                "-h",
+                "127.0.0.1",
+                "-p",
+                str(port),
+                *sockets,
+            ]
         )
         env = {
             k: v
@@ -133,6 +147,8 @@ def run():
                 await upgrade(owner)
             finally:
                 await owner.close()
+            if standalone:
+                return
             for _ in range(2):
                 await asyncio.to_thread(
                     subprocess.run,
@@ -175,10 +191,20 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            cases = sys.argv[1:] or [
-                "tests/test_agent_missions.py",
-                str(ROOT / "integration/test_engines.py"),
-            ]
+            if standalone:
+                cases = ["integration/test_control_plane.py"]
+            elif sys.argv[1:] in (["--browser"], ["--pilot"]):
+                if sys.argv[1] == "--pilot" and not sys.stdin.isatty():
+                    sys.exit("Pilot requires an interactive terminal.")
+                env["NEXUS_BROWSER"] = "test" if sys.argv[1] == "--browser" else "pilot"
+                if os.getenv("CHROME_PATH"):
+                    env["CHROME_PATH"] = os.environ["CHROME_PATH"]
+                cases = [str(ROOT / "integration/test_engines.py"), "-s"]
+            else:
+                cases = sys.argv[1:] or [
+                    "tests/test_agent_missions.py",
+                    str(ROOT / "integration/test_engines.py"),
+                ]
             result = subprocess.call(
                 [
                     sys.executable,
@@ -189,7 +215,7 @@ def run():
                     "--asyncio-mode=auto",
                     *cases,
                 ],
-                cwd=CP,
+                cwd=ROOT if standalone else CP,
                 env=env,
             )
             if result == 0:

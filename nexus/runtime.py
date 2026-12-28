@@ -14,10 +14,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from nexus.api import Config, Strict, authorized, build_api
+from nexus.api import Config, Strict, build_api
 from nexus.control import Conflict, Coordinator
+from nexus.dispatch import permitted
 from nexus.observe import origin
 
 
@@ -36,14 +38,19 @@ def load():
 
 
 def worker(pool, cfg, engines, current):
-    def permitted(actor):
-        active = current()
+    def allowed(doc, actor, mid, plan):
+        try:
+            active = current()
+        except (OSError, ValueError, KeyError):
+            return False
         return (
             active.enabled
             and active.binding_id == cfg.binding_id
             and active.scope == cfg.scope
             and active.policy == cfg.policy
-            and any(g.actor == actor and authorized(g) for g in active.grants.values())
+            and active.worker_id == cfg.worker_id
+            and active.dispatch_public_hex == cfg.dispatch_public_hex
+            and permitted(active, doc, actor, mid, plan)
         )
 
     return Coordinator(
@@ -53,7 +60,7 @@ def worker(pool, cfg, engines, current):
         engines,
         bound=cfg.binding_id,
         policy=cfg.policy,
-        allowed=permitted,
+        allowed=allowed,
     )
 
 
@@ -70,7 +77,7 @@ async def connections():
         httpx.AsyncClient(base_url=hr, trust_env=False) as handrail,
     ):
         if not await pool.fetchval("""SELECT current_user='nexus_runtime' AND NOT rolsuper AND NOT rolbypassrls
-             AND to_regclass('nexus.inbox') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
+             AND to_regclass('nexus.dispatch_grants') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
             raise ValueError("Restricted migrated database required")
         yield (
             pool,
@@ -80,6 +87,14 @@ async def connections():
                 os.environ["WORKFLO_TOKEN"],
                 os.environ["HANDRAIL_TOKEN"],
             ),
+        )
+
+
+def mount_console(app):
+    directory = Path(__file__).resolve().parents[1] / "dist" / "console"
+    if (directory / "index.html").is_file():
+        app.mount(
+            "/console", StaticFiles(directory=directory, html=True), name="console"
         )
 
 
@@ -99,6 +114,7 @@ async def run(mode, port):
             if len(keys) != len(cfg.peers):
                 raise ValueError("Duplicate event key")
             app = build_api(pool, cfg, engines, signer, keys, current=load)
+            mount_console(app)
             await uvicorn.Server(
                 uvicorn.Config(
                     app,

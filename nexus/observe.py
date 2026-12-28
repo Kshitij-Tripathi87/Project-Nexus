@@ -117,7 +117,9 @@ async def read(client, path, token, model, params=None, *, command=None, key=Non
             return model.model_validate_json(body)
 
 
-async def observe(binding, workflo, handrail, workflo_token, handrail_token):
+async def observe(
+    binding, workflo, handrail, workflo_token, handrail_token, *, before_proposal=None
+):
     try:
         mission = await read(
             workflo,
@@ -128,6 +130,8 @@ async def observe(binding, workflo, handrail, workflo_token, handrail_token):
         )
         if (mission.id, mission.run_id) != (binding.mission, binding.run):
             raise Rejected("Workflo binding mismatch")
+        if before_proposal:
+            await before_proposal(mission)
         proposal = (
             await read(
                 handrail,

@@ -85,7 +85,13 @@ async def execute_shadow(mid, refs, engines, policy, checkpoint):
         mapped = refs.model_copy(
             update={"mission": inspection.id, "proposal": submitted.proposal_id}
         )
-        result = await observe(mapped, *engines)
+
+        async def before_proposal(mission):
+            if mission.status != "completed" or mission.evidence != inspection.evidence:
+                raise Rejected("Inspection changed")
+            await checkpoint("proposal_read", mission)
+
+        result = await observe(mapped, *engines, before_proposal=before_proposal)
         if (
             result.workflo.status != "completed"
             or result.workflo.evidence != inspection.evidence
