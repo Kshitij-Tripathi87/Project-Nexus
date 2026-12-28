@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "SourceProvenanceV1": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/SourceProvider"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "ref": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^[0-9a-f]{7,64}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "snapshot_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Snapshot Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "ref",
+        "commit",
+        "snapshot_digest"
+      ],
+      "title": "SourceProvenanceV1",
+      "type": "object"
+    },
+    "SourceProvider": {
+      "enum": [
+        "github",
+        "gitlab",
+        "bitbucket",
+        "generic_git",
+        "upload_archive"
+      ],
+      "title": "SourceProvider",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Operator pins from independent scheduling, release and evidence records.",
+  "properties": {
+    "organization_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "project_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "attempt_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Attempt Id",
+      "type": "string"
+    },
+    "sandbox_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Sandbox Id",
+      "type": "string"
+    },
+    "receipt_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Receipt Id",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceProvenanceV1"
+    },
+    "execution_policy_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Execution Policy Digest",
+      "type": "string"
+    },
+    "runtime_image_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Runtime Image Digest",
+      "type": "string"
+    },
+    "guest_kernel_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Guest Kernel Digest",
+      "type": "string"
+    },
+    "guest_rootfs_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Guest Rootfs Digest",
+      "type": "string"
+    },
+    "evidence_manifest_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evidence Manifest Digest",
+      "type": "string"
+    },
+    "evidence_ledger_root": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evidence Ledger Root",
+      "type": "string"
+    },
+    "signer_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Signer Id",
+      "type": "string"
+    },
+    "key_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Key Id",
+      "type": "string"
+    },
+    "public_hex": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Public Hex",
+      "type": "string"
+    },
+    "host": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Host",
+      "type": "string"
+    },
+    "start": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "title": "Start",
+      "type": "string"
+    },
+    "deadline": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "title": "Deadline",
+      "type": "string"
+    }
+  },
+  "required": [
+    "organization_id",
+    "project_id",
+    "run_id",
+    "attempt_id",
+    "sandbox_id",
+    "receipt_id",
+    "source",
+    "execution_policy_digest",
+    "runtime_image_digest",
+    "guest_kernel_digest",
+    "guest_rootfs_digest",
+    "evidence_manifest_digest",
+    "evidence_ledger_root",
+    "signer_id",
+    "key_id",
+    "public_hex",
+    "host",
+    "start",
+    "deadline"
+  ],
+  "title": "Expectations",
+  "type": "object"
+}

@@ -1,0 +1,30 @@
+{
+  "base": "6330701bbc54f64a2de4974d496ad89f4af99eb5813ac2c43b6b6106894992f8",
+  "local_file_sha256": {
+    "AGENTS.md": "719237ef66e20472d9f81f6c2cdaf59a10708c2f6c48a2f7d4320aee5385d5bf",
+    "docs/PILOT_PRESERVATION_REGISTER.md": "98b0d371a8f6bd0a3ebc298d77fd3076e0741415c97505db366acf63f7555bed",
+    "docs/PRODUCTION_GAP_REGISTER.md": "0951291aac1353bfc4597753a838e547841da8aae607b75d916a280b84ee2d65",
+    "integration/production-readiness.md": "bbf390b4f211f04f6e3f42c7155bdc215c5f0a168bb726916285fdf57f30fd6b",
+    "integration/test_qa.py": "7d7ca7133a00225ed0edd8bfb23b6344ba4c1975078aeab3e65ed2b51c953233",
+    "integration/test_isolation.py": "063bef3319860262b2930136904a36478e38ffc14a2ad28c5fd922ebf793ada1",
+    "nexus/isolation.py": "346ec6b70859a88c9cb0cc3fdb3191b302fd8d8bc5527e87c586afde5a104fbd",
+    "nexus/qa.py": "292d07e009c30f3928c9749e135eb6d9664ce66188e7be3f7ce9d403fc8b8327",
+    "nexus/isolation.schema.json": "d304f65defb65e552d3a0fc7e3fbda560d6187b182bbf279bc0b84a51acd9f89",
+    "integration/workflo.patch": "1191f17afbda9873c8c3f94f766e22bc76613ae7f9519276303ecb25a8b1e671",
+    "integration/handrail.patch": "72ce9513188c56a7a3d16e9ab0e3d30ee1a049022bc6284fdd8347918b68ad75",
+    ".engines/baseline-7a079be.zip": "b8ddf7c136d8719f05a29f686e86c7e6bb8cd6415361d5da1bd2bf896298cd32",
+    ".engines/freeze79.log": "02d85f895844a5b01604fc2c796e392a7436548599beb4c8da867d4832028875",
+    ".engines/freeze-6330701/browser-export.json": "bd80507b842ea92114cdfb43e63e4a2896c4b56695a1d0873d64e8b8ae119226",
+    ".engines/preservation-unit.log": "bd2a200c229d1d8304494b866ea8c0f13e5f15b95d5b6787d3eee4c658050abe",
+    ".engines/preservation-api.log": "1bdfbc411957e01d07a9f9ac9b894cad8867c6dccd331e3802534138abdc198f",
+    ".engines/preservation-console.log": "cd5942be2c1238885e597683c64faca9f361c6f188e37cdd8d8e5760ec88c79b",
+    ".engines/browser-export.json": "678b303eb21db016154c54d6771ffaa3f0fc7a282931f60543bb555372053c92",
+    ".engines/isolation-base.log": "77b84c97fd789eb0e73eabdd1c33160f0f724379b8285122198189b74dfc889d",
+    ".engines/isolation-linux.log": "fcd61f22b3a3adc31f78ac469eb4e8b638daf0b439aa6193cb8b0c25dda61ab5",
+    ".engines/isolation-expanded.log": "9f417625973b6aa2987e384ae8aa5e2986f96b91c2b2a11308f9cc0795fe3486",
+    ".engines/synthetic-pins.json": "1223cc6cf236e928369a87399e4bc3caccce6dd5adde27ba7df3033888d4d143",
+    ".engines/synthetic-receipt.json": "9eaece9568e39c359425e9db40a6809a3840e33dc63ba11f5f6c6d430de3e527",
+    ".engines/synthetic-docker.json": "4b9442937253f1788f7489b01990af1a4c3f6e29e3e217b15ecf0573455692ff"
+  },
+  "production_qualified": false
+}

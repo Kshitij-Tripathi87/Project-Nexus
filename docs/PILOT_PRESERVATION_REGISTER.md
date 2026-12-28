@@ -1,0 +1,33 @@
+# Pilot preservation register
+
+## Frozen references
+
+Repository [Project Nexus](https://github.com/Kshitij-Tripathi87/Project-Nexus), branch `feat/mission-console-evidence`. The working tree was clean at intake. No branch reset or historical checkout was performed.
+
+| Reference | What was inspected |
+|---|---|
+| Historical `7a079bec8e804d1ecaa62c109552d94a5c55bac9800f79cc77d08f303e9a9552` | Tree `f27477f90cd148d1f6367824819675af262cd0a9c5147a7f7e5c6e13c2fd1d30`. API, coordinator, verifier, export table and [historical validation](../integration/console-validation.md). Reproduced unit checks in a separate Git archive. |
+| `43c2d5c` | Added signed shadow permissions, four ordered reservations, worker session revalidation and migration 004. Preserve these too. |
+| Intake `6330701bbc54f64a2de4974d496ad89f4af99eb5813ac2c43b6b6106894992f8` | Added CI. [PR 2](https://github.com/Kshitij-Tripathi87/Project-Nexus/pull/2) open with this exact head at inspection. [Both CI jobs passed](https://github.com/Kshitij-Tripathi87/Project-Nexus/actions/runs/52229356986). CI uses simulated engine HTTP responses. |
+| Engine dependencies | Workflo `9782c2bd62de38c40d6e1b94506ea85b807cd2df` and Handrail `6f291be591c60b85b387d02263c781d0f201995f833a9bbf4282c772bbe404fa`. Local integration checkouts with the repository patches. See [setup](../integration/setup.ps1). |
+
+## Regression contract
+
+Each row is a release invariant. Paths are relative to the repository root. Evidence IDs refer to the [validation record](../integration/production-readiness.md). Require review and explicit owner approval before weakening a row.
+
+| Capability and owner | Source and dependency | Required check and evidence | Current limit |
+|---|---|---|---|
+| Console and identity · Nexus | console/main.jsx, nexus/runtime.py, nexus/api.py, /console/, /nexus/v1/me, configured grants | integration/browser.mjs and api_checks.py. Reader cannot create, sign-out clears session, stale decisions fail, no simulated data fallback. C | Opaque bearer, one binding per deployment. Reload signs out. |
+| Mission lifecycle · Nexus | nexus/api.py, control.py, /missions, /workflow, /plan/accept, /replan, /cancel. PostgreSQL 001–002 | test_p1.py, test_engines.py, api_checks.py. Check version, digest, expiry, idempotency and cancellation races. A, B, C | Fixed profiles. Plan review conveys no business authority. |
+| Tenant boundaries and recovery · Nexus | control.transaction, runtime.connections, migrations 001–004. Owner separate from runtime | integration/recovery.py, test_engines.py, api_checks.py. Reapply, preserve event IDs, compare all rows and forced RLS, reject foreign mappings. B, C | Logical restore on a single host. Process selects tenant context. |
+| Workflo inspection · Workflo | nexus/engines.py, observe.py, /v2/runs/{run}/missions and /v2/missions/{id} | test_observe.py, test_p1.py and test_engines.py. Fail closed on wrong run, commit, incomplete evidence or timeout. A, C | Admission inspection on an existing run. Upstream sandbox executor substituted. |
+| Typed preview · Handrail | engines.execute_shadow, integration/shadow.mts, /v1/change-proposals, staging Edge fixture | test_engines.py and browser.py. Require one preview row, same tier and version, zero non-preview tasks. C | No live authority, approval or undo. |
+| Dispatch · Nexus | dispatch.py, control.checkpoint, runtime.worker, outbox and dispatch_grants | test_dispatch.py, api_checks.py. Reject stale worker, reordered calls, expired grants and session replacement. C checks four reservations. B covers concurrent calls. | Fixed worker only. No delegation, filesystem or model tools. |
+| Events, evidence and audit · Nexus | events.py, audit.py, /internal/v1/events, /events, /export, Ed25519 pins | test_audit.py, api_checks.py, browser.py. Reject wrong scope, altered content, gaps and expiry. Verify downloaded JSON with external key and expected version. A, B, C | Snapshot integrity only. Stored file remains readable after expiry. |
+| Standalone design demo · separate Node process | domain.js, server.js, tests/*.test.js, SQLite | npm test. Preserve expiry, cancellation and replay checks. A | No production evidence. |
+
+## Durable flow and recovery
+
+001 stores bindings, missions, plans, events, outbox and observations. 002 adds mission_steps, engine_refs, evidence_refs, attention, usage_ledger, idempotency, inbox and deliveries. 003 records snapshot issuance in exports. 004 stores dispatch_grants privately. Use migration filename order, transaction-local tenant scope, composite foreign keys and forced RLS. See [operator guidance](../nexus/README.md).
+
+Creation validates existing engine references. Replanning appends a revision while awaiting review. Acceptance enqueues work atomically. Leases fence the worker and expire after 45 seconds. Pure reads have bounded retries. After dispatch starts, an uncertain effect or cancellation requires review before any further command. Observation never implies resolution. Signed events provide facts only. Restore into a separate database, compare rows and isolation policies, then reconcile native records before resuming a queue. Never replay an ambiguous command to test recovery.

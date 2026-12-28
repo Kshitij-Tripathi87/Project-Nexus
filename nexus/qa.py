@@ -19,6 +19,7 @@ class Attempt:
     image_digest: str
     started_ms: int
     deadline_ms: int
+    sandbox_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,9 @@ def assess(
     except ValidationError:
         return "inconclusive"
     if (
-        parsed.run_id
-        and parsed.run_id != str(scope.run)
+        parsed.run_id != str(scope.run)
+        or not parsed.sandbox_id.strip()
+        or parsed.sandbox_id != scope.sandbox_id
         or parsed.collection_error
         or parsed.pytest_timed_out
         or claim.pytest_timed_out
