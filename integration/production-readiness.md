@@ -1,5 +1,7 @@
 # Pilot-to-production assessment
 
+**Local BUG-101 increment on d2fe39c** — PASS for three fixture paths, including process and PostgreSQL restart during unknown effect. The 1440, 1280 and 1024 px Chromium runs produced signed local exports and screenshots. Archive SHA-256 `b636fc530dba46dcd95341a175145d307b42d6bb7119ca356ceb44e0ae50cc31`. The standalone PostgreSQL run passed two tests and 20-table restore, including signed I4 vectors, conflicting QA and replay rejection. Migration 005 needed a loop declaration. Migration 006 adds RLS-protected synthetic rows and receipts. Rollback for this local increment is to stop the separate launcher and retain its directory for inspection. No shared environment was migrated. No hardware, live engine, deployment or external release qualification is implied.
+
 **NO-GO for production, customer writes and autonomous repair.** Preserve the synthetic pilot. This assessment covers a local working copy based on 6330701. The [preservation register](../docs/PILOT_PRESERVATION_REGISTER.md) pins source identities and the [gap register](../docs/PRODUCTION_GAP_REGISTER.md) defines owners and exit criteria. No rollout, customer operation or independent sign-off occurred. The latest changes are local. Prior CI applies only to the intake commit.
 
 ## Evidence and decision

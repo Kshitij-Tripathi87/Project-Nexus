@@ -24,6 +24,10 @@ TABLES = (
     "deliveries",
     "exports",
     "dispatch_grants",
+    "isolation_receipts",
+    "qa_records",
+    "demo_customers",
+    "demo_receipts",
 )
 
 

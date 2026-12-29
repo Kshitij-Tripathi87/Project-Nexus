@@ -192,7 +192,7 @@ def run():
                     env=env,
                 )
             if standalone:
-                cases = ["integration/test_control_plane.py"]
+                cases = ["integration/test_control_plane.py", "integration/test_i4_db.py"]
             elif sys.argv[1:] in (["--browser"], ["--pilot"]):
                 if sys.argv[1] == "--pilot" and not sys.stdin.isatty():
                     sys.exit("Pilot requires an interactive terminal.")

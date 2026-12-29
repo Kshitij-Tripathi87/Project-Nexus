@@ -1,5 +1,19 @@
 # Project Nexus
 
+## Run BUG-101 locally
+
+On the prepared Windows checkout run `npm run demo` and open [the authenticated console](http://127.0.0.1:8091/console/). Use the two-hour reviewer token printed in your terminal. Keep it private. The launcher needs Node dependencies, the Python environment in `.venv` and PostgreSQL binaries via `PG_BIN` or the existing local pg-bin.txt pointer. It creates a separate loopback database. No engine services or external credentials are needed.
+
+1. Choose normal, stale or lost acknowledgement. Create the incident, inspect the plan and accept it within one hour.
+2. Run regression. Inspect **Plan & QA** for the fixed Python functions and both paid and free outcomes. **Actions** shows the five versioned previews. Inspect and approve each separately.
+3. Apply A through E in order. Stale C stops the run. A lost acknowledgement requires **Reconcile C** before D. Reopen an existing mission from history after a restart.
+4. Export evidence and run `.venv\Scripts\python -m integration.demo verify path-to-export.json` against the current local public key. An optional second path selects a separately trusted public.bin. A signature authenticates the exported snapshot, including incomplete or failed runs.
+5. Stop with Ctrl+C. Restart with `npm run demo`. While stopped, `npm run demo:reset` archives only the demo folder, including its secrets, under a unique ignored backup name. The next launch creates a fresh database and key. Keep all private folders local.
+
+`npm run test:demo` runs Playwright on a separate cluster, restarts the API and database, and writes screenshots, JSON and the verification key to the printed directory's **evidence** subfolder. Set `CHROME_PATH` to an installed Chromium executable if needed. Share only reviewed evidence files.
+
+The demo process serves authenticated GET and POST at `/nexus/v1/demo` (history and creation) and `/nexus/v1/demo/{mission}` (signed snapshot and decision). POST requires Idempotency-Key. Decisions bind version, action and the exact plan or preview digest. The signed timeline distinguishes fixture_checked, row_approved, row_rejected, row_stale, unknown_effect, readback_failed and readback_verified. Only the disposable fixture can reach demo_complete. This path runs fixed local functions and synthetic PostgreSQL mutations. It does not dispatch Workflo or Handrail, prove deployment or issue production authorization.
+
 The existing GitHub specification pack is preserved in [the documentation index](docs/README_ORIGINAL_SPEC_PACK.md). Original repository specifications remain under `docs/`. Supplemental design documents from the implementation workspace are included alongside them.
 
 The [PostgreSQL coordinator](nexus/control.py) serves authenticated mission APIs and processes signed events. An accepted shadow plan starts a real Workflo admission inspection, then requests a Handrail preview against a configured staging fixture. It cannot approve a repair or write a target. See the [P1 guide](nexus/README.md), [OpenAPI contract](nexus/openapi.json), [engine setup](integration/README.md) and [runner review](integration/runner-review.md).

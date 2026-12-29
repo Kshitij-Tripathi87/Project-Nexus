@@ -18,6 +18,7 @@ import {
   Layers,
 } from "lucide-react";
 import "./style.css";
+import Demo from "./demo";
 
 const label = (value) => value.replaceAll("_", " ");
 const date = (value) => new Date(value).toLocaleString();
@@ -349,8 +350,9 @@ function Console() {
             token.current = e.currentTarget.token.value.trim();
             e.currentTarget.reset();
             run(async () => {
-              setMe((await request("me")).data);
-              await load();
+              const session = (await request("me")).data;
+              setMe(session);
+              if (!session.demo) await load();
             });
           }}
         >
@@ -370,6 +372,7 @@ function Console() {
         </form>
       </main>
     );
+  if (me.demo) return <Demo {...{me, request, run, busy, error, logout, Brand}} />;
   const attention = (r) => r.attention || r.state === "needs_review";
   const shown = rows.filter(
     (r) =>
