@@ -31,3 +31,11 @@ Each row is a release invariant. Paths are relative to the repository root. Evid
 001 stores bindings, missions, plans, events, outbox and observations. 002 adds mission_steps, engine_refs, evidence_refs, attention, usage_ledger, idempotency, inbox and deliveries. 003 records snapshot issuance in exports. 004 stores dispatch_grants privately. Use migration filename order, transaction-local tenant scope, composite foreign keys and forced RLS. See [operator guidance](../nexus/README.md).
 
 Creation validates existing engine references. Replanning appends a revision while awaiting review. Acceptance enqueues work atomically. Leases fence the worker and expire after 45 seconds. Pure reads have bounded retries. After dispatch starts, an uncertain effect or cancellation requires review before any further command. Observation never implies resolution. Signed events provide facts only. Restore into a separate database, compare rows and isolation policies, then reconcile native records before resuming a queue. Never replay an ambiguous command to test recovery.
+
+## 2026-12-30 authenticated mission intake and shadow review
+
+Preserve newest-first keyset ordering across status changes, scoped cursors, plan revision and stale-command checks, signed human attestation history, blocked deployment on digest mismatch, and customer ID redaction. The inspector reads a single native support-tier preview per mission. Independent shadow feedback annotates observed missions only. No dispatch, approval or target operation is defined for feedback. The disposable BUG-101 journal and synthetic apply flows remain separate. See integration/production-readiness.md.
+
+## 2026-12-30 mission history compatibility
+
+Keep the original ascending UUID traversal for unversioned clients. All missions selects chronological order explicitly. Preserve immutable first-event dates, undated rows last, scoped search totals, signed exclusive cursors, same-key create recovery, and session clearing on access loss. Review the PostgreSQL and Edge checks in integration/production-readiness.md. The customer path creates a Nexus observation plan only.

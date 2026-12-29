@@ -19,12 +19,19 @@ import {
 } from "lucide-react";
 import "./style.css";
 import Demo from "./demo";
+import History, {initialHistory} from "./history";
+
+function recoveryKey(me) {
+  const s = me.scope;
+  return ["nexus-intake",s.tenant,s.workspace,s.project,s.environment,me.actor].join(".");
+}
 
 const label = (value) => value.replaceAll("_", " ");
 const date = (value) => new Date(value).toLocaleString();
 const short = (id) => id.slice(0, 8);
-const names = ["Overview", "Missions", "Needs attention"];
+const names = ["Overview", "All missions", "Needs attention", "Approval inbox"];
 const actions = {
+  investigation: "Link GitHub evidence",
   create: "New mission",
   replan: "Revise plan",
   "plan/accept": "Accept plan",
@@ -82,6 +89,118 @@ function Dispatch({ authority }) {
     </section>
   );
 }
+const evidenceFields = [
+  ["repository", "GitHub repository", "owner/repository"],
+  ["source_sha", "Source SHA", "40 lowercase hexadecimal characters"],
+  ["ci_run", "GitHub Actions run ID", "Numeric run ID"],
+  ["ci_result", "CI result", ["unknown", "passed", "failed"]],
+  ["artifact_digest", "Build artifact digest", "sha256:..."],
+  ["deployment_id", "Deployment ID", "Rollout identifier"],
+  ["runtime_digest", "Running artifact digest", "sha256:..."],
+  ["health", "Runtime health", ["unknown", "healthy", "unhealthy"]],
+];
+
+function InvestigationFields({report}) {
+  return <>
+    <p>Human attestation only. Saving replaces the current report and creates a new plan revision. Earlier reports remain in history.</p>
+    {evidenceFields.map(([key, name, hint], i) =>
+      <label key={key}>{name}{i > 1 && " (optional)"}
+        {Array.isArray(hint)
+          ? <select name={key} defaultValue={report?.[key] || "unknown"}>
+              {hint.map(v => <option key={v}>{v}</option>)}
+            </select>
+          : <input name={key} defaultValue={report?.[key] || ""} required={i < 2}
+              maxLength={128} placeholder={hint} />}
+      </label>)}
+  </>;
+}
+
+function Investigation({ report, edit, disabled, onEdit }) {
+  return <section className="panel investigation">
+    <div className="line">
+      <h2>Source and deployment</h2>
+      {edit && <button disabled={disabled} onClick={onEdit}>Link GitHub evidence</button>}
+    </div>
+    {!report ? <p>No revision linked. CI and deployment are unconfirmed.</p> : <>
+      <p>Human attestation by {report.actor_id} on {date(report.recorded_at)}. Independent verification pending.</p>
+      <div className="grid">
+        <div><h3>GitHub revision</h3>
+          <a href={"https://github.com/" + report.repository + "/commit/" + report.source_sha}
+             target="_blank" rel="noreferrer">{report.repository}</a>
+          <code>{report.source_sha}</code>
+        </div>
+        <div><h3 className={report.ci_result === "passed" && report.ci_run ? "ciPassed" : ""}>CI {report.ci_result}</h3>
+          {report.ci_run && <a href={"https://github.com/" + report.repository + "/actions/runs/" + report.ci_run}
+            target="_blank" rel="noreferrer">Run {report.ci_run}</a>}
+          <code>{report.artifact_digest || "Build digest missing"}</code>
+        </div>
+        <div><h3 className="blockedText">Deployment blocked</h3>
+          {report.deployment_id || "No deployment ID"} / Health {report.health}
+          <code>{report.runtime_digest || "Runtime digest missing"}</code>
+        </div>
+      </div>
+      <p className="warning">{report.blocker === "artifact_mismatch"
+        ? "Artifact mismatch. The running digest differs from the CI build."
+        : label(report.blocker)}</p>
+    </>}
+  </section>;
+}
+
+function Inspector({m, me, shown, open, review, disabled, events}) {
+  const index = shown.findIndex(row => row.mission_id === m.mission_id);
+  const proposal = m.engines?.handrail;
+  const change = proposal?.change;
+  const result = m.shadow_review;
+  const independent = !events.some(e => ["plan_proposed", "mission_replanned"].includes(e.event_type)
+    && me.actor === e.actor_id);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  if (!proposal) return <p>Refresh to inspect this record.</p>;
+  const eligible = m.review_target && me.enabled && me.role === "reviewer" && independent &&
+    change && clock < Date.parse(change.expires_at) && m.state === "observed" &&
+    !proposal.reconciliation_required && proposal.status === "PROPOSED";
+  return <>
+    <div className="line">
+      <h2>{result ? "Reviewed in shadow" : "Previewed"}</h2>
+      <div className="row">
+        <button disabled={disabled || index <= 0} onClick={() => open(shown[index-1].mission_id)}>Previous</button>
+        {index+1} of {shown.length}
+        <button disabled={disabled || index < 0 || index+1 >= shown.length} onClick={() => open(shown[index+1].mission_id)}>Next</button>
+      </div>
+    </div>
+    <section className="panel investigation">
+      <h2>{proposal.action_name}@{proposal.action_version}</h2>
+      <p>Proposal {proposal.id} / revision {proposal.revision}</p>
+      {change ? <>
+        <div className="grid">
+          <div><small>Customer</small><h3>{m.review_target || "Reviewer access required"}</h3></div>
+          <div><small>Before</small><h3>{change.before}</h3></div>
+          <div><small>Proposed</small><h3>{change.after}</h3></div>
+        </div>
+        <p>Policy v{change.policy_version} / Previewed {date(change.previewed_at)} ({Math.max(0,Math.floor((clock-Date.parse(change.previewed_at))/60000))} min ago)</p>
+        <p>{clock >= Date.parse(change.expires_at) ? "Expired" : "Expires"} {date(change.expires_at)}</p>
+      </> : <p>Complete row details unavailable. Review blocked.</p>}
+      <code>{proposal.preview_digest}</code>
+      <p>Nexus read the Handrail preview on {date(m.engines.observed_at)}. This review records an opinion in Nexus only. No approval or apply job is issued.</p>
+    </section>
+    <Investigation report={m.investigation} />
+    <section className="panel investigation">
+      <h2>Shadow review</h2>
+      {result ? <p>{result.decision} / {result.reviewer_id} / {date(result.reviewed_at)}</p> :
+        <><p>Pending / Signed in as {me.actor}</p>
+          {!eligible ? <p>A current preview and an independent reviewer are required.</p> :
+            <div className="row">
+              <button disabled={disabled} onClick={() => review("disagree")}>Record disagreement</button>
+              <button disabled={disabled} onClick={() => review("agree")}>Record agreement</button>
+            </div>}
+        </>}
+    </section>
+  </>;
+}
+
 function Dialog({ action, mission, me, close, send, busy, error }) {
   const ref = useRef();
   const [profile, setProfile] = useState("observe.v1");
@@ -103,6 +222,11 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (action === "investigation") {
+            const fields = [...new FormData(e.currentTarget)].filter(([,v]) => v.trim());
+            send(Object.fromEntries(fields));
+            return;
+          }
           const text = e.currentTarget.message.value.trim();
           if (text) send(text, profile);
         }}
@@ -118,9 +242,14 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
             <X />
           </button>
         </div>
+        {action === "investigation" ? (
+          <InvestigationFields report={mission.investigation} />
+        ) : <>
         {create ? (
           <label>
-            Workflow
+            Project <code>{me.scope.project}</code>
+            Environment <code>{me.scope.environment}</code>
+            {me.synthetic && me.shadow_available && <>Workflow
             <select
               value={profile}
               onChange={(e) => setProfile(e.target.value)}
@@ -129,7 +258,7 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
               {me.shadow_available && (
                 <option value="shadow.v1">Staging shadow preview</option>
               )}
-            </select>
+            </select></>}
           </label>
         ) : (
           <>
@@ -150,7 +279,7 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
                 : "Read existing Workflo and Handrail records only."}
         </p>
         <label>
-          {create ? "Mission title" : "Reason"}
+          {create ? "Defect summary" : "Reason"}
           <input
             name="message"
             required
@@ -158,9 +287,10 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
             maxLength={create ? 500 : 300}
           />
         </label>
+        </>}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          {create ? "Create mission" : actions[action]}
+          {create ? "Create mission" : action === "investigation" ? "Save attestation" : actions[action]}
         </button>
       </form>
     </dialog>
@@ -168,10 +298,12 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
 }
 
 function Console() {
+  const [filters,setFilters] = useState(initialHistory);
+  const [refresh,setRefresh] = useState(0);
   const [me, setMe] = useState(null),
     [rows, setRows] = useState([]),
     [health, setHealth] = useState({});
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState(1),
     [query, setQuery] = useState(""),
     [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false),
@@ -183,32 +315,42 @@ function Console() {
   const m = focus?.m;
   function logout() {
     token.current = "";
+    history.replaceState(null,"",location.pathname + location.search);
+    setFilters(initialHistory());
     pending.current = null;
     setMe(null);
     setRows([]);
     setHealth({});
     setFocus(null);
     setAction("");
-    setTab(0);
+    setTab(1);
     setQuery("");
     setError("");
   }
   async function request(path, options = {}) {
+    const sessionToken = token.current;
+    const timeout = AbortSignal.timeout(
+      path.startsWith("demo/") && options.method === "POST" ? 55000 : 15000,
+    );
     const response = await fetch("/nexus/v1/" + path, {
       ...options,
       redirect: "error",
-      signal: AbortSignal.timeout(
-        path.startsWith("demo/") && options.method === "POST" ? 55000 : 15000,
-      ),
+      signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
       headers: { Authorization: "Bearer " + token.current, ...options.headers },
     });
+    if (sessionToken !== token.current || options.signal?.aborted)
+      throw new DOMException("Session changed", "AbortError");
     if (response.status === 401) {
       logout();
       throw Error("Session expired or invalid. Sign in again.");
     }
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      throw Error(
+      if (["HISTORY_SCOPE_REVOKED","CONFIG_CHANGED"].includes(body?.error?.code)) {
+        logout();
+        throw Error("Access changed. Sign in again.");
+      }
+      const problem = Error(
         (body?.error?.code || "Request failed") +
           " · " +
           response.status +
@@ -216,6 +358,8 @@ function Console() {
             ? " · Refresh and review the current version."
             : ""),
       );
+      problem.status = response.status;
+      throw problem;
     }
     return response.json();
   }
@@ -242,22 +386,20 @@ function Console() {
     let cursor;
     do {
       const res = await request(
-        path + "?limit=100" + (cursor ? "&cursor=" + cursor : ""),
+        path + "?limit=100" + (path === "missions" ? "&order=created_desc" : "") + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
       );
       items.push(...res.data);
       cursor = res.meta.next_cursor;
     } while (cursor);
     return items;
   }
-  async function load(id) {
-    const list = await pages("missions");
-    setRows(
-      list.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
-    );
+  async function load(id, target = tab) {
+    if (target !== 1) setRows(await pages("missions"));
     if (!id) {
       setFocus(null);
       setHealth({});
-      setHealth((await request("health/engines")).data);
+      if (target === 0) setHealth((await request("health/engines")).data);
+      if (target === 1) setRefresh(n => n+1);
       return;
     }
     const path = "missions/" + id;
@@ -280,10 +422,38 @@ function Console() {
     const timer = setInterval(() => run(() => load(m.mission_id)), 2500);
     return () => clearInterval(timer);
   }, [m, error, action]);
-  function open(id) {
+  useEffect(() => {
+    if (!me || me.demo || m || action || error || tab === 1) return;
+    let active = true;
+    const timer = setInterval(async () => {
+      if (lock.current || document.hidden || !active) return;
+      try {
+        const list = await pages("missions");
+        if (active && !lock.current) setRows(list);
+      } catch {
+        if (active && !lock.current) setError("Could not refresh missions.");
+      }
+    }, 20000);
+    return () => { active = false; clearInterval(timer); };
+  }, [me, m, action, error, tab]);
+  function open(id, target = tab) {
     run(async () => {
-      await load(id);
+      await load(id, target);
       window.scrollTo(0, 0);
+    });
+  }
+  function review(decision) {
+    run(async () => {
+      await request("missions/" + m.mission_id + "/shadow-review", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "If-Match": '"' + m.version + '"',
+          "Idempotency-Key": "review-" + m.version + "-" + decision,
+        },
+        body: JSON.stringify({decision, preview_digest: m.engines.handrail.preview_digest}),
+      });
+      await load(m.mission_id);
     });
   }
   function send(text, profile) {
@@ -302,7 +472,7 @@ function Console() {
               project_id: s.project,
               environment_id: s.environment,
             }
-          : action === "plan/accept"
+          : action === "investigation" ? text : action === "plan/accept"
             ? {
                 plan_version: m.plan.revision,
                 plan_digest: m.plan_digest,
@@ -311,9 +481,26 @@ function Console() {
             : { reason: text },
       );
       const fingerprint = JSON.stringify([path, body, m?.version]);
-      if (pending.current?.fingerprint !== fingerprint)
+      const changed = pending.current && pending.current.fingerprint !== fingerprint;
+      if (!pending.current || changed)
         pending.current = { fingerprint, key: crypto.randomUUID() };
-      const result = await request(path, {
+      if (create) {
+        const storage = recoveryKey(me);
+        const prior = sessionStorage.getItem(storage);
+        if (prior) {
+          const existing = await request("missions/intake", {headers:{"Idempotency-Key":prior}});
+          if (existing.data) {
+            await load(existing.data.mission_id);
+            sessionStorage.removeItem(storage);
+            pending.current = null;
+            setAction("");
+            return;
+          }
+          if (!changed) pending.current.key = prior;
+        }
+        sessionStorage.setItem(storage,pending.current.key);
+      }
+      const submit = () => request(path, {
         method: "POST",
         body,
         headers: {
@@ -322,10 +509,22 @@ function Console() {
           ...(create ? {} : { "If-Match": '"' + m.version + '"' }),
         },
       });
+      let result;
+      try {
+        result = await submit();
+      } catch (err) {
+        const ambiguous = err instanceof TypeError || err.name === "TimeoutError" ||
+          err instanceof SyntaxError || [502, 503, 504].includes(err.status);
+        if (!create || !ambiguous) {
+          if (create && err.status >= 400 && err.status < 500) sessionStorage.removeItem(recoveryKey(me));
+          throw err;
+        }
+        result = await submit();
+      }
+      await load(result.data.mission_id);
+      if (create) sessionStorage.removeItem(recoveryKey(me));
       pending.current = null;
       setAction("");
-      setFocus(null);
-      await load(result.data.mission_id);
     });
   }
   function download() {
@@ -354,7 +553,17 @@ function Console() {
             run(async () => {
               const session = (await request("me")).data;
               setMe(session);
-              if (!session.demo) await load();
+              if (!session.demo) {
+                const storage = recoveryKey(session);
+                const key = sessionStorage.getItem(storage);
+                if (key) {
+                  const recovered = await request("missions/intake",{headers:{"Idempotency-Key":key}});
+                  if (recovered.data) {
+                    await load(recovered.data.mission_id,1);
+                    sessionStorage.removeItem(storage);
+                  }
+                }
+              }
             });
           }}
         >
@@ -376,10 +585,10 @@ function Console() {
     );
   if (me.demo)
     return <Demo {...{ me, request, run, busy, error, logout, Brand }} />;
-  const attention = (r) => r.attention || r.state === "needs_review";
+  const attention = (r) => r.attention || !!r.blocker || r.state === "needs_review";
   const shown = rows.filter(
     (r) =>
-      (tab !== 2 || attention(r)) &&
+      (tab !== 3 || r.has_preview) && (tab !== 2 || attention(r)) &&
       (r.intent + " " + r.mission_id + " " + label(r.state))
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -391,7 +600,7 @@ function Console() {
       <aside>
         <Brand />
         <nav>
-          {[House, Play, TriangleAlert].map((Icon, i) => (
+          {[House, Play, TriangleAlert, FileCheck2].map((Icon, i) => (
             <button
               key={i}
               className={tab === i ? "active" : ""}
@@ -399,7 +608,7 @@ function Console() {
               onClick={() => {
                 setTab(i);
                 setQuery("");
-                open();
+                open(undefined, i);
               }}
             >
               <Icon />
@@ -414,14 +623,14 @@ function Console() {
       <main>
         <header className="line">
           <strong>
-            <Layers /> Workspace · {short(me.scope.workspace)}
+            <Layers /> Tenant {short(me.scope.tenant)} / Workspace · {short(me.scope.workspace)}
           </strong>
           <div className="row">
             <span className="badge awaiting_plan">
               {me.synthetic ? "Synthetic pilot" : "Observation & shadow"} · No
               target writes
             </span>
-            {me.role}
+            <span title={me.actor}>{me.role} / {short(me.actor)}</span>
             <button disabled={busy} aria-label="Sign out" onClick={logout}>
               <LogOut />
             </button>
@@ -460,7 +669,7 @@ function Console() {
                   Export evidence
                 </button>
               ) : (
-                write && (
+                write && tab !== 3 && (
                   <button
                     className="primary"
                     disabled={busy || !!error}
@@ -476,7 +685,10 @@ function Console() {
           {error && !action && (
             <p role="alert">{error} Displayed data may be stale.</p>
           )}
-          {!m ? (
+          {!m && tab === 1 ? (
+            <History {...{request, filters, setFilters, refresh, open, busy, me, State}}
+              paused={!!action || busy} />
+          ) : !m ? (
             <>
               {tab === 0 && (
                 <>
@@ -532,7 +744,7 @@ function Console() {
                 <div className="line">
                   <h2>
                     <Activity />
-                    {tab === 2 ? "Needs attention" : "Mission history"}
+                    {tab === 3 ? "Shadow previews" : tab === 2 ? "Needs attention" : "Mission history"}
                   </h2>
                   <label className="search">
                     <Search />
@@ -547,7 +759,7 @@ function Console() {
                 </div>
                 {shown.map((r) => (
                   <button
-                    className="item"
+                    className="item missionRow"
                     key={r.mission_id}
                     disabled={busy}
                     onClick={() => open(r.mission_id)}
@@ -558,10 +770,14 @@ function Console() {
                         {short(r.mission_id)} · {date(r.created_at)}
                       </small>
                     </span>
-                    {attention(r) && (
-                      <TriangleAlert aria-label="Needs attention" />
-                    )}
-                    <State value={r.state} />
+                    <span title={r.project_id}><small>Project</small>{short(r.project_id)}</span>
+                    <span title={r.environment_id}><small>Environment</small>{short(r.environment_id)}</span>
+                    <span title={r.owner_id}><small>Owner</small>{r.owner_id === me.actor ? "You" : short(r.owner_id)}</span>
+                    <State value={tab === 3 ? (r.reviewed ? "Reviewed in shadow" : "Previewed") : r.state} />
+                    <span className={attention(r) ? "blockedText" : ""}>
+                      <small>Blocker</small>{label(r.attention_reason || r.blocker ||
+                        (r.state === "awaiting_plan" ? "Plan review" : r.state === "observed" ? "Deployment unconfirmed" : r.state === "needs_review" ? "Review required" : "None reported"))}
+                    </span>
                   </button>
                 ))}
                 {!shown.length && (
@@ -572,7 +788,7 @@ function Console() {
                         ? "Mission data unavailable."
                         : query
                           ? "No matching missions."
-                          : tab === 2
+                          : tab === 3 ? "No shadow previews yet." : tab === 2
                             ? "No missions need attention."
                             : "No missions yet."}
                   </p>
@@ -581,12 +797,21 @@ function Console() {
             </>
           ) : (
             <>
-              <div className="row">
+              <div className="row context">
+                <span>Tenant {me.scope.tenant}</span>
+                <span>Project {me.scope.project}</span>
+                <span>Owner {m.owner_id}</span>
+                <span>Environment {me.scope.environment}</span>
                 <State value={m.state} />
                 <State value={m.aggregate_verdict} />
                 <strong>{m.plan.profile}</strong>
                 <span>No target writes</span>
               </div>
+              {tab === 3 ? <Inspector {...{m, me, shown, open, review}} events={focus.events} disabled={busy || !!error} /> : <>
+              {m.engines?.handrail.preview_digest && m.plan.profile === "shadow.v1" &&
+                <button disabled={busy} onClick={() => {setTab(3); setQuery(""); open(m.mission_id,3);}}>Inspect shadow preview</button>}
+              <Investigation report={m.investigation} edit={write && m.state === "awaiting_plan"}
+                disabled={busy || !!error} onEdit={() => setAction("investigation")} />
               {m.attention_reasons.map((x) => (
                 <p className="warning" key={x}>
                   {label(x)}
@@ -698,6 +923,7 @@ function Console() {
                   ))}
                 </section>
               </div>
+              </>}
             </>
           )}
         </article>

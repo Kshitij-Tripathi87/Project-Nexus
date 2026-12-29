@@ -44,3 +44,11 @@ The first local increment targets I4. Reuse Workflo v5 and its teardown schema i
 - **BLOCKED:** Real Firecracker/KVM execution. No Linux/KVM host available with pinned binaries, guest images, nftables. Gate B open.
 - **NOT RUN:** Adversarial isolation tests (egress, filesystem, crash recovery), independent security review, two-host recovery drills, release sign-off.
 - **RELEASE:** NO-GO until Gate B is qualified on real hardware and independent security review completes.
+
+## 2026-12-30 shadow milestone (partial)
+
+The current binding is operator configured with local bearer grants. Managed SaaS provisioning, OIDC/SAML, SCIM, MFA, measured revocation, partner qualification, automated GitHub/CI ingestion, independent deployment identity and runtime health, and policy-governed inference remain open. Partner input is required for the deployment provider and second typed action. One staging proposal per mission does not qualify a five-record partner workflow. The inspector compares Handrail proposal revisions, with no independent source-row refresh. No live business authorization, Gate B or G7 qualification. Require independent security review before customer access.
+
+## 2026-12-30 scoped intake boundary
+
+History and create recovery use the operator-provisioned single binding. The preflight read of mapped engine records remains required. Intake before enterprise provisioning, fleet-scale query latency, external identity revocation timing and partner qualification remain open. No customer mutation permission was added.

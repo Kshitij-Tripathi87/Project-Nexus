@@ -97,6 +97,10 @@ async def execute_shadow(mid, refs, engines, policy, checkpoint):
             or result.workflo.evidence != inspection.evidence
             or result.handrail.status != "PROPOSED"
             or result.handrail.reconciliation_required
+            or (
+                result.handrail.change
+                and result.handrail.change.customer_id != policy.customer_id
+            )
         ):
             raise Rejected("Readback mismatch")
         return Observation(

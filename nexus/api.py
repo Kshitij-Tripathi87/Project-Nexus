@@ -15,11 +15,12 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from nexus.audit import export
+from nexus.audit import export, investigations, shadow_review
 from nexus.control import Conflict, Coordinator, Scope, digest, encode
 from nexus.dispatch import issue, projection
 from nexus.engines import ShadowPolicy, probe
 from nexus.events import Envelope, InvalidEvent, feed, ingest
+from nexus.history import Order, read_page
 from nexus.observe import Binding, Unavailable, observe
 
 
@@ -51,7 +52,56 @@ class Create(Strict):
     project_id: UUID
     environment_id: UUID
     intent: str = Field(min_length=1, max_length=500, pattern=r"^[^\x00-\x1f]+$")
-    workflow_profile: Literal["observe.v1", "shadow.v1"]
+    workflow_profile: Literal["observe.v1", "shadow.v1"] = "observe.v1"
+
+
+Digest = Annotated[str, Field(pattern=r"^sha256:[a-f0-9]{64}$")]
+
+
+class Investigation(Strict):
+    repository: str = Field(
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$"
+    )
+    source_sha: str = Field(pattern=r"^[a-f0-9]{40}$")
+    ci_run: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,19}$")
+    ci_result: Literal["unknown", "passed", "failed"] = "unknown"
+    artifact_digest: Digest | None = None
+    deployment_id: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    )
+    runtime_digest: Digest | None = None
+    health: Literal["unknown", "healthy", "unhealthy"] = "unknown"
+
+    def report(self):
+        if (
+            self.artifact_digest
+            and self.runtime_digest
+            and self.artifact_digest != self.runtime_digest
+        ):
+            blocker = "artifact_mismatch"
+        elif not self.ci_run or self.ci_result != "passed":
+            blocker = "ci_failed" if self.ci_result == "failed" else "ci_unconfirmed"
+        elif not self.artifact_digest:
+            blocker = "build_digest_missing"
+        elif not self.deployment_id:
+            blocker = "deployment_identity_missing"
+        elif not self.runtime_digest:
+            blocker = "runtime_digest_missing"
+        elif self.health != "healthy":
+            blocker = "health_" + self.health
+        else:
+            blocker = "independent_proof_missing"
+        return dict(
+            self.model_dump(),
+            provenance="human_attestation",
+            assurance="blocked",
+            blocker=blocker,
+        )
+
+
+class ShadowReview(Strict):
+    decision: Literal["agree", "disagree"]
+    preview_digest: str = Field(pattern="^[a-f0-9]{64}$")
 
 
 class Reason(Strict):
@@ -85,8 +135,12 @@ def authorized(g):
 
 
 def project(m):
+    reports = investigations(m)
     return {
         "mission_id": str(m["id"]),
+        "shadow_review": shadow_review(m),
+        "owner_id": str(m["events"][0]["actor"]) if m["events"] else None,
+        "investigation": reports[-1] if reports else None,
         "state": m["state"],
         "version": m["version"],
         "intent": m["intent"],
@@ -148,7 +202,18 @@ def workflow(m, grant):
     }
 
 
-def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=False, demo=False, execution=None):
+def build_api(
+    pool,
+    config,
+    engines,
+    signer,
+    keys,
+    current=None,
+    *,
+    synthetic=False,
+    demo=False,
+    execution=None,
+):
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
     auth = HTTPBearer(auto_error=False)
     prefix = "/nexus/v1"
@@ -282,6 +347,7 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
 
     if demo:
         from nexus.demo import install
+
         linked = demo == "engine_shadow"
         if (
             not synthetic
@@ -304,8 +370,64 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
             raise Problem(409, "IDEMPOTENCY_CONFLICT")
         return data
 
+    async def record_review(tx, db, g, mid, version, body):
+        await db.fetchval("SELECT id FROM nexus.missions WHERE id=$1 FOR UPDATE", mid)
+        m = await tx.detail(mid)
+        if any(
+            e["actor"] == g.actor
+            for e in m["events"]
+            if e["kind"] in ("plan_proposed", "mission_replanned")
+        ):
+            raise Problem(403, "INDEPENDENT_REVIEW_REQUIRED")
+        if (
+            m["version"] != version
+            or m["state"] != "observed"
+            or shadow_review(m)
+            or m["plan"]["profile"] != "shadow.v1"
+            or not config.policy
+            or m["plan"]["policy_digest"] != digest(config.policy.model_dump())
+        ):
+            raise Conflict("Not reviewable")
+        p = m["result"]["handrail"]
+        if not p.get("change") or p["preview_digest"] != body.preview_digest:
+            raise Conflict("Preview missing or changed")
+        b = await tx.binding(db, config.binding_id)
+        refs = Binding.model_validate_json(b["refs"]).model_copy(
+            update={
+                "mission": UUID(m["result"]["workflo"]["id"]),
+                "proposal": UUID(p["id"]),
+            }
+        )
+        fresh = (await observe(refs, *engines)).handrail
+        if (
+            fresh.model_dump(mode="json") != p
+            or fresh.status != "PROPOSED"
+            or fresh.reconciliation_required
+            or not fresh.change
+            or fresh.change.customer_id != config.policy.customer_id
+            or not fresh.change.previewed_at <= now() < fresh.change.expires_at
+            or not authorized(g)
+            or (current and current() != config)
+        ):
+            raise Conflict("Stale preview or authorization")
+        await tx.advance(
+            db,
+            m,
+            "observed",
+            "shadow_reviewed",
+            {
+                **body.model_dump(),
+                "proposal_id": p["id"],
+                "revision": p["revision"],
+                "plan_digest": m["digest"],
+                "observation_digest": digest(m["result"]),
+            },
+        )
+
     async def commit_command(g, op, key, body, mid=None, version=None):
-        if g.role == "reader" or (op == "accept" and not authorized(g)):
+        if g.role == "reader" or (
+            op in ("accept", "shadow-review") and not authorized(g)
+        ):
             raise Problem(403, "FORBIDDEN")
         if not config.enabled and op != "cancel":
             raise Problem(403, "DISABLED")
@@ -360,14 +482,22 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
                     except ValueError:
                         raise Problem(403, "DISPATCH_DENIED") from None
 
-                await tx.decide(
-                    mid,
-                    version,
-                    op,
-                    body.plan_digest if op == "accept" else None,
-                    body.acceptance_reason if op == "accept" else body.reason,
-                    issue_grant=issue_grant,
-                )
+                if op == "shadow-review":
+                    await record_review(tx, db, g, mid, version, body)
+                else:
+                    await tx.decide(
+                        mid,
+                        version,
+                        op,
+                        body.plan_digest if op == "accept" else None,
+                        "Update human attestation"
+                        if op == "investigation"
+                        else (
+                            body.acceptance_reason if op == "accept" else body.reason
+                        ),
+                        investigation=body.report() if op == "investigation" else None,
+                        issue_grant=issue_grant,
+                    )
             data = project(await tx.detail(mid))
             await db.execute(
                 "INSERT INTO nexus.idempotency VALUES($1,$2,$3,$4,$5)",
@@ -388,30 +518,52 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
     ):
         return result(req, await command(g, "create", key, body))
 
+    @api.get(prefix + "/missions/intake")
+    async def intake(req: Request, key: str = key_header, g: Grant = identity):
+        """Recover a committed create without replaying it or disclosing its body."""
+        c = coordinator(g.actor)
+        hashed = digest(
+            [str(config.binding_id), str(g.actor), "create", str(None), key]
+        )
+        async with c.transaction() as db:
+            await c.binding(db, config.binding_id)
+            mid = await db.fetchval(
+                """SELECT m.id FROM nexus.idempotency i
+              JOIN nexus.missions m ON m.tenant=i.tenant AND m.id=i.mission
+              WHERE i.tenant=$1 AND m.binding=$2 AND i.scope_hash=$3""",
+                s.tenant,
+                config.binding_id,
+                hashed,
+            )
+            return result(req, {"mission_id": mid} if mid else None)
+
     @api.get(prefix + "/missions")
     async def history(
         req: Request,
-        cursor: UUID | None = None,
+        cursor: str | None = Query(None, max_length=640),
+        order: Order = "uuid",
+        q: str = Query("", max_length=160, pattern=r"^[^\x00-\x1f]*$"),
+        stage: str = Query("", max_length=48, pattern="^[a-z_]*$"),
         limit: int = Query(25, ge=1, le=100),
         g: Grant = identity,
     ):
         c = coordinator(g.actor)
         async with c.transaction() as db:
-            await c.binding(db, config.binding_id, True)
-            rows = await db.fetch(
-                """SELECT id AS mission_id,intent,state,version,created_at,
-                EXISTS(SELECT 1 FROM nexus.attention a WHERE a.mission=nexus.missions.id) AS attention
-                FROM nexus.missions
-                WHERE binding=$1 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3""",
-                config.binding_id,
-                cursor,
-                limit + 1,
-            )
-            return result(
-                req,
-                [dict(r) for r in rows[:limit]],
-                rows[limit - 1]["mission_id"] if len(rows) > limit else None,
-            )
+            try:
+                await c.binding(db, config.binding_id)
+            except Conflict:
+                raise Problem(403, "HISTORY_SCOPE_REVOKED") from None
+            try:
+                data, nxt, total = await read_page(
+                    db, config, signer, order, cursor, limit, q.strip(), stage
+                )
+            except ValueError:
+                raise Problem(422, "INVALID_CURSOR") from None
+            except LookupError:
+                raise Problem(404, "MISSION_NOT_FOUND") from None
+            response = result(req, data, nxt)
+            response["meta"].update(total=total, order=order)
+            return response
 
     async def load(mid, g):
         try:
@@ -421,7 +573,20 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
 
     @api.get(prefix + "/missions/{mid}")
     async def detail(req: Request, mid: UUID, g: Grant = identity):
-        return result(req, project(await load(mid, g)))
+        mission = await load(mid, g)
+        data = project(mission)
+        if (
+            authorized(g)
+            and config.enabled
+            and not mission["revoked"]
+            and config.policy
+            and mission["plan"].get("profile") == "shadow.v1"
+            and mission["plan"]["policy_digest"] == digest(config.policy.model_dump())
+            and mission["result"]
+            and mission["result"]["handrail"].get("change")
+        ):
+            data["review_target"] = config.policy.customer_id
+        return result(req, data)
 
     @api.get(prefix + "/missions/{mid}/export")
     async def snapshot(req: Request, mid: UUID, g: Grant = identity):
@@ -480,6 +645,32 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
         g: Grant = identity,
     ):
         return result(req, await command(g, "cancel", key, body, mid, int(match[1:-1])))
+
+    @api.post(prefix + "/missions/{mid}/shadow-review", status_code=202)
+    async def review(
+        req: Request,
+        mid: UUID,
+        body: ShadowReview,
+        key: str = key_header,
+        match: str = expected,
+        g: Grant = identity,
+    ):
+        return result(
+            req, await command(g, "shadow-review", key, body, mid, int(match[1:-1]))
+        )
+
+    @api.post(prefix + "/missions/{mid}/investigation", status_code=202)
+    async def investigation(
+        req: Request,
+        mid: UUID,
+        body: Investigation,
+        key: str = key_header,
+        match: str = expected,
+        g: Grant = identity,
+    ):
+        return result(
+            req, await command(g, "investigation", key, body, mid, int(match[1:-1]))
+        )
 
     @api.post(prefix + "/missions/{mid}/replan", status_code=202)
     async def replan(
