@@ -94,7 +94,7 @@ async def test_real_engine_observation(workspace, monkeypatch, tmp_path):  # noq
             await exercise_coordinator(binding, engines)
             from integration.api_checks import exercise_api
 
-            await exercise_api(binding, (*engines[:3], shadow_token))
+            await exercise_api(binding, (*engines[:3], shadow_token), expired_preview=True)
             assert await run() == before
             print(result.model_dump_json(indent=2))
     finally:

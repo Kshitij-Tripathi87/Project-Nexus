@@ -30,6 +30,31 @@ def test_complete_transition_product():
                 assert kind in FACTS and old == new
 
 
+def test_local_review_only_annotates_observed():
+    from pydantic import ValidationError
+
+    from nexus.events import Fact
+
+    states = set(MOVES) | {
+        "needs_review",
+        "cancelled",
+        "code_verified",
+        "demo_complete",
+    }
+    for old, new in product(states, repeat=2):
+        if old == new == "observed":
+            require_transition(old, new, "shadow_reviewed")
+        else:
+            with pytest.raises(Conflict):
+                require_transition(old, new, "shadow_reviewed")
+    with pytest.raises(ValidationError):
+        Fact(
+            native_id=uuid4(),
+            event_type="shadow_reviewed",
+            evidence_digest="sha256:" + "a" * 64,
+        )
+
+
 def test_no_reordered_command_can_observe_before_acceptance():
     alphabet = [
         "plan_accepted",

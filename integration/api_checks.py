@@ -15,11 +15,11 @@ from nexus.control import Conflict, Coordinator, Scope, digest, encode
 from nexus.dispatch import TOOLS
 from nexus.engines import ShadowPolicy
 from nexus.events import sign
-from nexus.observe import Rejected
+from nexus.observe import Binding, Rejected
 from nexus.runtime import worker
 
 
-async def exercise_api(binding, engines):
+async def exercise_api(binding, engines, *, expired_preview=False, set_revision=None):
     scope = Scope(*(uuid4() for _ in range(4)))
     key = Ed25519PrivateKey.generate()
     sender = Ed25519PrivateKey.generate()
@@ -342,13 +342,55 @@ async def exercise_api(binding, engines):
                 headers=headers(),
             )
             assert cancel.json()["data"]["state"] == "cancelled"
-            listing = await client.get(path + "?limit=1", headers=headers())
+            legacy = (await client.get(path + "?limit=1", headers=headers())).json()
+            ids = sorted([mid, second.json()["data"]["mission_id"]])
+            assert legacy["meta"]["next_cursor"] == ids[0]
+            last = await client.get(path, params={"cursor": ids[0]}, headers=headers())
+            assert [r["mission_id"] for r in last.json()["data"]] == ids[1:]
+            listing = await client.get(
+                path + "?order=created_desc&limit=1", headers=headers()
+            )
             nxt = listing.json()["meta"]["next_cursor"]
-            tail = await client.get(path, params={"cursor": nxt}, headers=headers())
+            assert nxt.startswith("h1.")
+            assert (
+                listing.json()["data"][0]["mission_id"]
+                == second.json()["data"]["mission_id"]
+            )
+            for invalid in (
+                {"cursor": nxt + "x"},
+                {"cursor": nxt, "q": "Other"},
+                {"cursor": nxt, "order": "created_asc"},
+                {"cursor": ids[0]},
+            ):
+                assert (
+                    await client.get(
+                        path,
+                        params={"order": "created_desc", **invalid},
+                        headers=headers(),
+                    )
+                ).status_code == 422
+            lookup = path + "/intake"
+            assert (await client.get(lookup, headers=headers())).json()["data"][
+                "mission_id"
+            ] == mid
+            assert (await client.get(lookup, headers=headers("reviewer"))).json()[
+                "data"
+            ] is None
+            assert listing.json()["data"][0]["owner_id"] == str(
+                grants[sha256(tokens["engineer"].encode()).hexdigest()].actor
+            )
+            assert (
+                await client.get(
+                    path, params={"cursor": str(uuid4())}, headers=headers()
+                )
+            ).status_code == 404
+            tail = await client.get(
+                path, params={"order": "created_desc", "cursor": nxt}, headers=headers()
+            )
             assert (
                 nxt
                 and len(tail.json()["data"]) == 1
-                and tail.json()["data"][0]["mission_id"] != nxt
+                and tail.json()["data"][0]["mission_id"] == mid
             )
             assert await c.run_once() is None
 
@@ -357,6 +399,63 @@ async def exercise_api(binding, engines):
                 await client.post(path, json=create, headers=headers(k="mission-03"))
             ).json()["data"]
             third_url = path + "/" + third["mission_id"]
+            report = {
+                "repository": "example/service",
+                "source_sha": "a" * 40,
+                "ci_run": "123",
+                "ci_result": "passed",
+                "artifact_digest": "sha256:" + "a" * 64,
+                "deployment_id": "rollout-2",
+                "runtime_digest": "sha256:" + "b" * 64,
+                "health": "healthy",
+            }
+            draft = (
+                await client.post(
+                    path,
+                    headers=headers(k="new-draft"),
+                    json={k: v for k, v in create.items() if k != "workflow_profile"},
+                )
+            ).json()["data"]
+            draft_url = path + "/" + draft["mission_id"]
+            link = draft_url + "/investigation"
+            assert (
+                await client.post(link, json=report, headers=headers("reader"))
+            ).status_code == 403
+            for bad in (
+                {"source_sha": "main"},
+                {"approved": True},
+                {"repository": "../x"},
+            ):
+                assert (
+                    await client.post(link, json={**report, **bad}, headers=headers())
+                ).status_code == 422
+            saved = await client.post(link, json=report, headers=headers())
+            assert saved.status_code == 202
+            assert (await client.post(link, json=report, headers=headers())).json()[
+                "data"
+            ] == saved.json()["data"]
+            assert (
+                await client.post(link, json=report, headers=headers(k="stale-link"))
+            ).status_code == 409
+            reopened = (await client.get(draft_url, headers=headers())).json()["data"]
+            assert reopened["investigation"]["blocker"] == "artifact_mismatch"
+            assert reopened["state"] == "awaiting_plan"
+            bad_source = await client.post(
+                third_url + "/investigation",
+                json={**report, "source_sha": "b" * 40},
+                headers=headers(k="wrong-source"),
+            )
+            assert bad_source.status_code == 409
+            doc = (await client.get(draft_url + "/export", headers=headers())).json()[
+                "data"
+            ]
+            assert verify(
+                doc, key.public_key(), scope.tenant, UUID(draft["mission_id"]), 2
+            )
+            assert doc["manifest"]["investigations"][-1] == reopened["investigation"]
+            assert (
+                await client.get(path + "?order=created_desc", headers=headers())
+            ).json()["data"][0]["blocker"] == "artifact_mismatch"
             decision = {
                 **accept,
                 "plan_version": 1,
@@ -425,6 +524,140 @@ async def exercise_api(binding, engines):
                 and denied["result"] is None
             )
             assert await c.run_once() is None
+            # Same project/environment UUIDs and summary, isolated Nexus tenant.
+            # Use independent native identifiers in this database-only fixture.
+            if set_revision:
+                await exercise_history(client, headers, c, bid, scope, path)
+                await check_history_plan(c, config, key)
+                foreign_scope = Scope(
+                    uuid4(), uuid4(), scope.project, scope.environment
+                )
+                foreign = Coordinator(pool, foreign_scope, uuid4(), ())
+                other_binding = uuid4()
+                async with foreign.transaction() as db:
+                    separate = Binding(
+                        **{name: uuid4() for name in Binding.model_fields}
+                    )
+                    await db.execute(
+                        """INSERT INTO nexus.bindings
+                        (tenant,id,workspace,project,environment,refs,digest)
+                        VALUES($1,$2,$3,$4,$5,$6,$7)""",
+                        foreign_scope.tenant,
+                        other_binding,
+                        foreign_scope.workspace,
+                        scope.project,
+                        scope.environment,
+                        separate.model_dump_json(),
+                        digest(separate.model_dump(mode="json")),
+                    )
+                foreign_id = str(
+                    await foreign.create(other_binding, create["intent"], "foreign")
+                )
+                await foreign.create(
+                    other_binding, "Other private defect", "other-foreign"
+                )
+                isolation = config.model_copy(
+                    update={"scope": foreign_scope, "binding_id": other_binding}
+                )
+                other_app = build_api(pool, isolation, engines, key, {}, synthetic=True)
+                async with httpx.AsyncClient(
+                    base_url="http://test", transport=httpx.ASGITransport(app=other_app)
+                ) as other:
+                    params = {"order": "created_desc", "limit": 1}
+                    foreign_page = (
+                        await other.get(path, params=params, headers=headers())
+                    ).json()
+                    assert foreign_page["meta"]["total"] == 2
+                    foreign_cursor = foreign_page["meta"]["next_cursor"]
+                    assert foreign_cursor
+                    params["cursor"] = foreign_cursor
+                    assert (
+                        await client.get(path, params=params, headers=headers())
+                    ).status_code == 422
+                    assert (await other.get(path, params=params)).status_code == 401
+                    assert (
+                        await other.get(path + "/intake", headers=headers())
+                    ).json()["data"] is None
+                    removed = isolation.model_copy(update={"grants": {}})
+                    revoked = build_api(pool, removed, engines, key, {}, synthetic=True)
+                    async with httpx.AsyncClient(
+                        base_url="http://test",
+                        transport=httpx.ASGITransport(app=revoked),
+                    ) as former:
+                        assert (
+                            await former.get(path, params=params, headers=headers())
+                        ).status_code == 401
+                    await foreign.revoke(other_binding)
+                    assert (
+                        await other.get(path, params=params, headers=headers())
+                    ).status_code == 403
+                hidden = await client.get(
+                    path,
+                    params={"order": "created_desc", "q": "Other private defect"},
+                    headers=headers(),
+                )
+                assert (
+                    hidden.json()["data"] == [] and hidden.json()["meta"]["total"] == 0
+                )
+                listed = (await client.get(path, headers=headers())).json()["data"]
+                assert all(row["mission_id"] != foreign_id for row in listed)
+                for endpoint in (
+                    "/" + foreign_id,
+                    "/" + foreign_id + "/export",
+                    "?cursor=" + foreign_id,
+                ):
+                    assert (
+                        await client.get(path + endpoint, headers=headers())
+                    ).status_code == 404
+            review_url = url + "/shadow-review"
+            review = {"decision": "agree", "preview_digest": hr["preview_digest"]}
+            assert (
+                await client.post(review_url, json=review, headers=headers(v=cursor))
+            ).status_code == 403
+            wrong = {**review, "preview_digest": "0" * 64}
+            assert (
+                await client.post(
+                    review_url, json=wrong, headers=headers("reviewer", v=cursor)
+                )
+            ).status_code == 409
+            if set_revision:
+                set_revision(2)
+                stale = await client.post(
+                    review_url,
+                    json=review,
+                    headers=headers("reviewer", k="changed-preview", v=cursor),
+                )
+                assert stale.status_code == 409
+                set_revision(1)
+            response = await client.post(
+                review_url, json=review, headers=headers("reviewer", v=cursor)
+            )
+            assert "cus_101" not in encode(snapshot)
+            assert "review_target" not in detail
+            inspector = (await client.get(url, headers=headers("reviewer"))).json()[
+                "data"
+            ]
+            assert inspector["review_target"] == policy.customer_id
+            if expired_preview:
+                assert response.status_code == 409, response.text
+            else:
+                assert response.status_code == 202, response.text
+                assert response.json()["data"]["shadow_review"]["decision"] == "agree"
+                assert (
+                    await client.post(
+                        review_url,
+                        json=review,
+                        headers=headers("reviewer", k="duplicate-review", v=cursor + 1),
+                    )
+                ).status_code == 409
+                assert await c.run_once() is None
+                reviewed = (
+                    await client.get(url + "/export", headers=headers())
+                ).json()["data"]
+                assert verify(
+                    reviewed, key.public_key(), scope.tenant, UUID(mid), cursor + 1
+                )
+                assert reviewed["manifest"]["shadow_review"]["decision"] == "agree"
             # A signed event cannot reopen a closed mission.
             assert (
                 await client.post(
@@ -436,3 +669,105 @@ async def exercise_api(binding, engines):
             assert (await client.get(url, headers=headers())).json()["data"][
                 "state"
             ] == "observed"
+
+
+async def exercise_history(client, headers, c, bid, scope, path):
+    from datetime import UTC, datetime
+
+    stamp = datetime(2020, 1, 2, tzinfo=UTC)
+    ids = sorted([uuid4() for _ in range(4)], reverse=True)
+    async with c.transaction() as db:
+        for i, uid in enumerate(ids):
+            await db.execute(
+                """INSERT INTO nexus.missions
+                (tenant,id,binding,request_key,intent,version,state)
+                VALUES($1,$2,$3,$4,'Cursor fixture',1,'cancelled')""",
+                scope.tenant,
+                uid,
+                bid,
+                str(uid),
+            )
+            if i < 3:
+                await db.execute(
+                    """INSERT INTO nexus.events(tenant,mission,seq,actor,kind,detail,created_at)
+                    VALUES($1,$2,1,$3,'plan_proposed','{}',$4)""",
+                    scope.tenant,
+                    uid,
+                    c.actor,
+                    stamp,
+                )
+    params = {"order": "created_desc", "limit": 1, "q": "Cursor fixture"}
+    seen = []
+    for i in range(4):
+        page = (await client.get(path, params=params, headers=headers())).json()
+        (row,) = page["data"]
+        seen.append(UUID(row["mission_id"]))
+        assert (row["created_at"] is None) == (i == 3)
+        if i == 0:
+            assert page["meta"]["total"] == 4
+            added = await c.create(bid, "Cursor fixture", "insert-between-pages")
+            async with c.transaction() as db:
+                await db.execute(
+                    """INSERT INTO nexus.events(tenant,mission,seq,actor,kind,detail)
+                    VALUES($1,$2,2,$3,'cancelled','{}')""",
+                    scope.tenant,
+                    ids[1],
+                    c.actor,
+                )
+                await db.execute(
+                    "UPDATE nexus.missions SET version=2 WHERE id=$1", ids[1]
+                )
+        if i == 1:
+            assert row["last_activity_at"] > row["created_at"]
+        params["cursor"] = page["meta"]["next_cursor"]
+    assert seen == ids and not params["cursor"]
+    fresh = (
+        await client.get(
+            path,
+            params={"order": "created_desc", "q": "Cursor fixture"},
+            headers=headers(),
+        )
+    ).json()
+    assert [UUID(row["mission_id"]) for row in fresh["data"]] == [added, *ids]
+
+
+async def check_history_plan(c, config, key):
+    """Exercise the exact scoped SQL on a disposable population. Keep no seed rows."""
+    import json
+
+    from nexus.history import read_page
+
+    async with c.transaction() as db:
+        seed = db.transaction()
+        await seed.start()
+        try:
+            await db.execute(
+                """WITH seeded AS (
+              INSERT INTO nexus.missions(tenant,id,binding,request_key,intent,version,state)
+              SELECT $1,gen_random_uuid(),$2,'scale-'||n,'Volume test',1,'cancelled'
+              FROM generate_series(1,2048) n RETURNING tenant,id)
+              INSERT INTO nexus.events(tenant,mission,seq,actor,kind,detail)
+              SELECT tenant,id,1,$3,'plan_proposed','{}' FROM seeded""",
+                config.scope.tenant,
+                config.binding_id,
+                c.actor,
+            )
+
+            class Planner:
+                fetchval = db.fetchval
+
+                async def fetch(self, sql, *args):
+                    plan = json.loads(
+                        await db.fetchval(
+                            "EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) " + sql, *args
+                        )
+                    )[0]["Plan"]
+                    assert plan["Actual Rows"] == 11
+                    return await db.fetch(sql, *args)
+
+            rows, cursor, total = await read_page(
+                Planner(), config, key, "created_desc", None, 10, "", ""
+            )
+            assert len(rows) == 10 and cursor and total >= 2048
+        finally:
+            await seed.rollback()

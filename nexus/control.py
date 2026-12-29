@@ -8,7 +8,6 @@ from uuid import UUID, uuid4
 from nexus.canonical import digest, encode
 from nexus.dispatch import TOOLS, expected_stage
 from nexus.dispatch import profile as dispatch_profile
-
 from nexus.engines import execute_shadow
 from nexus.observe import Binding, Rejected, Unavailable, observe
 
@@ -63,6 +62,9 @@ FACTS = {
 
 
 def require_transition(old, new, kind):
+    # Nexus-only review fact. It can never move the saga or arrive from an engine.
+    if kind == "shadow_reviewed" and old == new == "observed":
+        return
     if kind in FACTS and old == new and old in {"queued", "observed", "needs_review", "code_verified"}:
         return
     if new not in MOVES.get(old, {}).get(kind, set()):
@@ -436,7 +438,7 @@ class Coordinator:
         await self.event(db, m["id"], seq, kind, detail)
 
     async def decide(
-        self, mid, version, action, plan_digest=None, reason=None, *, issue_grant=None
+        self, mid, version, action, plan_digest=None, reason=None, *, issue_grant=None, investigation=None
     ):
         async with self.transaction() as db:
             m = await db.fetchrow(
@@ -449,7 +451,7 @@ class Coordinator:
             ):
                 raise Conflict("Stale or terminal mission")
             b = await self.binding(db, m["binding"], action == "cancel")
-            if action == "replan" and m["state"] == "awaiting_plan":
+            if action in ("replan", "investigation") and m["state"] == "awaiting_plan":
                 plan = json.loads(
                     await db.fetchval(
                         "SELECT body FROM nexus.plans WHERE mission=$1 AND revision=$2",
@@ -458,6 +460,12 @@ class Coordinator:
                     )
                 )
                 plan.update(revision=version + 1, reason=reason)
+                if action == "investigation":
+                    if not investigation:
+                        raise Conflict("Missing investigation")
+                    if plan.get("source_commit") and plan["source_commit"] != investigation["source_sha"]:
+                        raise Conflict("Source differs from pinned shadow plan")
+                    plan["investigation_digest"] = digest(investigation)
                 if plan.get("profile") == "shadow.v1" and (
                     not self.policy
                     or plan["policy_digest"] != digest(self.policy.model_dump())
@@ -471,7 +479,7 @@ class Coordinator:
                     m,
                     "awaiting_plan",
                     "mission_replanned",
-                    {"digest": digest(plan)},
+                    {"digest": digest(plan), **({"investigation": investigation} if investigation else {})},
                 )
                 return
             if action == "cancel":

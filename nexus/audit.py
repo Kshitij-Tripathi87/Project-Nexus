@@ -29,6 +29,34 @@ def seal(data, kid, key):
     )
 
 
+def shadow_review(m):
+    for event in m["events"]:
+        if event["kind"] == "shadow_reviewed":
+            return dict(
+                json.loads(event["detail"]),
+                reviewer_id=str(event["actor"]),
+                reviewed_at=event["created_at"].isoformat(),
+            )
+    return None
+
+
+def investigations(m):
+    reports = []
+    for event in m["events"]:
+        if event["kind"] == "mission_replanned":
+            report = json.loads(event["detail"]).get("investigation")
+            if report:
+                reports.append(
+                    dict(
+                        report,
+                        actor_id=str(event["actor"]),
+                        recorded_at=event["created_at"].isoformat(),
+                        sequence=event["seq"],
+                    )
+                )
+    return reports
+
+
 async def export(c, mid, kid, key, synthetic):
     async with c.transaction() as db:
         # detail locks this mission for share until the references have been read.
@@ -73,6 +101,8 @@ async def export(c, mid, kid, key, synthetic):
                 "attention": m["attention"],
                 "dispatch": projection(m),
                 "timeline": timeline,
+                "investigations": investigations(m),
+                "shadow_review": shadow_review(m),
                 "references": [dict(r) for r in refs],
                 "observations": m["result"],
                 "missing_proofs": ["independent_qa", "deployment", "target_readback"],

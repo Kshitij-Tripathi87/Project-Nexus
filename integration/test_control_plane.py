@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -18,6 +19,13 @@ async def test_disposable_control_plane():
     refs = Binding(**{name: uuid4() for name in Binding.model_fields})
     inspections = {str(refs.mission)}
     proposals = {str(refs.proposal)}
+
+    stamp = datetime.now(UTC)
+    revision = 1
+
+    def set_revision(value):
+        nonlocal revision
+        revision = value
 
     def reply(request):
         host = request.url.host
@@ -87,12 +95,30 @@ async def test_disposable_control_plane():
                     "environment_id": str(refs.environment),
                     "action_name": "customer.set_support_tier",
                     "action_version": 1,
-                    "revision": 1,
+                    "revision": revision,
                     "reconciliation_required": False,
                     "mode": "shadow",
                     "status": "PROPOSED",
                     "preview_digest": "f" * 64,
-                }
+                    "parameters": {
+                        "customer_id": "cus_101",
+                        "support_tier": "priority",
+                    },
+                    "policy_version": 1,
+                    "expires_at": (stamp + timedelta(minutes=10)).isoformat(),
+                },
+                "snapshot": {
+                    "row_count": 1,
+                    "proposal_id": identifier,
+                    "tenant_id": str(refs.tenant),
+                    "created_at": stamp.isoformat(),
+                    "redacted_diff": [
+                        {
+                            "before": {"support_tier": "standard"},
+                            "after": {"support_tier": "priority"},
+                        }
+                    ],
+                },
             },
         )
 
@@ -104,5 +130,5 @@ async def test_disposable_control_plane():
             base_url="https://hr", transport=httpx.MockTransport(reply)
         ) as hr,
     ):
-        await exercise_api(refs, (wf, hr, "wf", "hr"))
+        await exercise_api(refs, (wf, hr, "wf", "hr"), set_revision=set_revision)
     assert len(inspections) == len(proposals) == 3

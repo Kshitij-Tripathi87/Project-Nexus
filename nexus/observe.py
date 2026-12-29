@@ -8,7 +8,14 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, Field, StrictBool, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StrictBool,
+    ValidationError,
+    model_validator,
+)
 
 
 class Binding(BaseModel, extra="forbid", frozen=True):
@@ -33,6 +40,15 @@ class Inspection(BaseModel):
         "pending", "completed", "failed", "blocked", "cancelled", "timed_out"
     ]
     evidence: Evidence
+
+
+class TierChange(BaseModel):
+    customer_id: str = Field(exclude=True, pattern=r"^cus_[a-zA-Z0-9_-]{1,64}$")
+    before: str = Field(pattern=r"^[a-z_]{1,40}$")
+    after: Literal["priority"]
+    policy_version: int = Field(strict=True, ge=1)
+    previewed_at: AwareDatetime
+    expires_at: AwareDatetime
 
 
 class Proposal(BaseModel):
@@ -60,9 +76,44 @@ class Proposal(BaseModel):
     reconciliation_required: StrictBool
     preview_digest: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
+    # Only the allowlisted subset derived from the native snapshot is exposed.
+    change: TierChange | None = None
+
 
 class Details(BaseModel):
     proposal: Proposal
+
+    @model_validator(mode="before")
+    @classmethod
+    def select_change(cls, raw):
+        if not isinstance(raw, dict) or not isinstance(raw.get("proposal"), dict):
+            return raw
+        source = dict(raw["proposal"], change=None)
+        raw = dict(raw, proposal=source)
+        if not source.get("preview_digest") or not raw.get("snapshot"):
+            return raw
+        try:
+            snapshot, source = raw["snapshot"], raw["proposal"]
+            (row,) = snapshot["redacted_diff"]
+            args = source["parameters"]
+            if (
+                snapshot["row_count"] == 1
+                and snapshot["proposal_id"] == source["id"]
+                and snapshot["tenant_id"] == source["tenant_id"]
+                and row["after"]["support_tier"] == args["support_tier"]
+            ):
+                source["change"] = TierChange(
+                    customer_id=args["customer_id"],
+                    before=row["before"]["support_tier"],
+                    after=args["support_tier"],
+                    policy_version=source["policy_version"],
+                    previewed_at=snapshot["created_at"],
+                    expires_at=source["expires_at"],
+                )
+        except (KeyError, TypeError, ValueError):
+            # Older or redacted observations cannot be reviewed.
+            pass
+        return raw
 
 
 class Observation(BaseModel):
