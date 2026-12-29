@@ -1,7 +1,9 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const { url, token, folder, repeat } = JSON.parse(readFileSync(0, "utf8"));
+const { url, token, folder, repeat, linked } = JSON.parse(
+  readFileSync(0, "utf8"),
+);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
 });
@@ -94,6 +96,10 @@ try {
       );
       await click("Accept plan");
       assert.equal((await post("accept", m.digest)).status(), 409);
+      if (linked)
+        await page
+          .getByText("Shadow evidence received", { exact: true })
+          .waitFor({ timeout: 25000 });
       await click("Run regression");
       if (i === 0) {
         await click("Plan & QA");
@@ -101,6 +107,17 @@ try {
         await click("Actions");
       }
       const view = await latest();
+      if (linked) {
+        assert.equal(view.shadow.result.workflo.status, "completed");
+        assert.equal(view.shadow.result.handrail.mode, "shadow");
+        assert.equal(view.shadow.result.handrail.status, "PROPOSED");
+        assert.match(
+          view.shadow.result.handrail.preview_digest,
+          /^[a-f0-9]{64}$/,
+        );
+        assert.equal(view.shadow.plan.mission, m.plan.fixture.shadow.mission);
+        assert.deepEqual(view.events[2].detail.shadow, view.shadow.result);
+      }
       assert.equal(view.report.qa, "pass");
       assert.equal(
         (await post("apply", view.rows[0].digest, view.version)).status(),
@@ -133,7 +150,18 @@ try {
           (await post("apply", view.rows[2].digest, result.version)).status(),
           409,
         );
-        break;
+        if (!linked) break;
+        await click("Reconcile C");
+        await click("Apply D");
+        await click("Apply E");
+        const repaired = await latest();
+        assert.equal(repaired.state, "demo_complete");
+        assert(repaired.rows[2].result.reconciled);
+        assert.equal(
+          new Set(repaired.rows.map((x) => x.result.receipt)).size,
+          5,
+        );
+        await capture("reconciled");
       }
       const download = page.waitForEvent("download");
       await click("Export evidence");

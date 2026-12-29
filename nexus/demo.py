@@ -7,12 +7,14 @@ from uuid import UUID
 from cryptography.exceptions import InvalidSignature
 from fastapi import Header, Request
 from fastapi.encoders import jsonable_encoder
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from nexus.api import Grant, Problem, Strict, authorized, now
 from nexus.canonical import digest, encode, sign
 from nexus.control import Conflict
+from nexus.dispatch import issue
 from nexus.fixture import apply_one, check, fixture, readback
+from nexus.observe import Observation
 
 
 class Incident(Strict):
@@ -81,7 +83,51 @@ def view(m):
     return jsonable_encoder(data)
 
 
-async def execute(c, db, m, decision, cfg, signer):
+async def linked_task(c, m, cfg):
+    link = m["plan"]["fixture"].get("shadow")
+    require(bool(link) == bool(cfg.policy))
+    if not link:
+        return None
+    task = await c.detail(UUID(link["mission"]))
+    require(
+        task["binding"] == m["binding"] == cfg.binding_id
+        and task["digest"] == digest(task["plan"]) == link["digest"]
+        and task["plan"]["profile"] == "shadow.v1"
+        and task["plan"]["policy_digest"] == digest(cfg.policy.model_dump())
+    )
+    return task
+
+
+def shadow_evidence(task):
+    require(
+        task["state"] == "observed" and not task["attention"] and not task["revoked"]
+    )
+    try:
+        observed = Observation.model_validate(task["result"])
+    except ValidationError as exc:
+        raise Conflict("Malformed shadow result") from exc
+    recorded = [
+        json.loads(e["detail"])
+        for e in task["events"]
+        if e["kind"] == "observation_recorded"
+    ]
+    require(
+        len(recorded) == 1
+        and recorded[0].get("result_digest") == digest(task["result"])
+    )
+    wf, hr = observed.workflo, observed.handrail
+    require(
+        wf.status == "completed"
+        and wf.evidence.digest
+        and hr.status == "PROPOSED"
+        and hr.mode == "shadow"
+        and hr.preview_digest
+        and not hr.reconciliation_required
+    )
+    return observed.model_dump(mode="json")
+
+
+async def execute(c, db, m, decision, cfg, signer, reviewer):
     mid = m["id"]
     data = view(m)
     plan = m["plan"]["fixture"]
@@ -95,18 +141,37 @@ async def execute(c, db, m, decision, cfg, signer):
     rows = data["rows"]
     current = next((r for r in rows if r["effect"] != "readback_verified"), None)
     pending = current and current["effect"] == "unknown_effect"
+    task = await linked_task(c, m, cfg)
     if op == "cancel":
         require(
             not pending
             and target == m["digest"]
             and not any(r["result"] for r in rows if "result" in r)
         )
+        if task and task["state"] in ("awaiting_plan", "queued"):
+            await c.decide(
+                task["id"], task["version"], "cancel", reason="Parent cancelled"
+            )
         await c.decide(mid, m["version"], "cancel", reason="Operator cancelled fixture")
         return
-    require(plan == fixture(scenario) and not m["revoked"])
+    require(
+        {k: v for k, v in plan.items() if k != "shadow"} == fixture(scenario)
+        and not m["revoked"]
+    )
     if op == "accept":
         require(m["state"] == "awaiting_plan")
         await c.decide(mid, 1, "accept", target, "Accepted exact synthetic scope")
+        if task:
+            await c.decide(
+                task["id"],
+                1,
+                "accept",
+                task["digest"],
+                "Bound to " + str(mid),
+                issue_grant=lambda: issue(
+                    cfg, reviewer, task["id"], task["digest"], signer, now()
+                ),
+            )
         return
     require(
         m["state"] == "queued"
@@ -124,6 +189,7 @@ async def execute(c, db, m, decision, cfg, signer):
     state = "queued"
     if op == "check":
         require(not data["report"] and target == m["digest"] and m["expires"] > now())
+        evidence = shadow_evidence(task) if task else None
         report = check(m, signer)
         previews = []
         if report["qa"] == "pass":
@@ -153,6 +219,8 @@ async def execute(c, db, m, decision, cfg, signer):
             state = "needs_review"
         kind = "fixture_checked"
         detail = {"report": report, "previews": previews}
+        if task:
+            detail["shadow"] = evidence
     else:
         require(
             current
@@ -244,16 +312,29 @@ def install(api, cfg, coordinator, identity, result, signer):
             await c.binding(db, cfg.binding_id)
             rows = await db.fetch(
                 """SELECT id,intent,state,version,created_at FROM nexus.missions
-                WHERE binding=$1 ORDER BY created_at DESC""",
+                WHERE binding=$1 AND EXISTS (SELECT 1 FROM nexus.plans p
+                WHERE p.mission=nexus.missions.id AND p.body->>'profile'='signup.fixture.v1')
+                ORDER BY created_at DESC""",
                 cfg.binding_id,
             )
             return result(req, [dict(r) for r in rows])
 
     @api.get(prefix + "/{mid}")
     async def detail(req: Request, mid: UUID, g: Grant = identity):
-        m = await coordinator(g.actor).detail(mid)
-        require(not m["revoked"] and m["plan"]["profile"] == "signup.fixture.v1")
-        return result(req, sign(view(m), signer))
+        async with coordinator(g.actor).transaction() as db:
+            c = coordinator(g.actor, db)
+            m = await c.detail(mid)
+            require(not m["revoked"] and m["plan"]["profile"] == "signup.fixture.v1")
+            data = view(m)
+            task = await linked_task(c, m, cfg)
+            if task:
+                data["shadow"] = {
+                    "state": task["state"],
+                    "result": task["result"],
+                    "plan": task["plan"],
+                    "events": jsonable_encoder(task["events"]),
+                }
+            return result(req, sign(data, signer))
 
     async def command(g, body, k, mid=None):
         if not cfg.enabled or not authorized(g) or g.actor == cfg.worker_id:
@@ -270,12 +351,22 @@ def install(api, cfg, coordinator, identity, result, signer):
                 require(saved["request_hash"] == fingerprint)
                 return json.loads(saved["response"])
             if mid is None:
+                plan = fixture(body.scenario)
+                if cfg.policy:
+                    child = await c.create(
+                        cfg.binding_id,
+                        "BUG-101 staging inspection and shadow preview",
+                        digest([h, "shadow"]),
+                        "shadow.v1",
+                    )
+                    task = await c.detail(child)
+                    plan["shadow"] = {"mission": str(child), "digest": task["digest"]}
                 mid = await c.create(
                     cfg.binding_id,
                     "BUG-101 · Signup support tier · " + body.scenario,
                     h,
                     "signup.fixture.v1",
-                    fixture=fixture(body.scenario),
+                    fixture=plan,
                 )
             else:
                 await db.fetchval(
@@ -285,7 +376,7 @@ def install(api, cfg, coordinator, identity, result, signer):
                 require(m["plan"]["profile"] == "signup.fixture.v1")
                 if body.action in ("check", "apply", "reconcile"):
                     c = coordinator(cfg.worker_id, db)
-                await execute(c, db, m, body, cfg, signer)
+                await execute(c, db, m, body, cfg, signer, g)
             response = {"mission": str(mid)}
             await db.execute(
                 "INSERT INTO nexus.idempotency VALUES($1,$2,$3,$4,$5)",

@@ -57,6 +57,11 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
   useEffect(() => {
     run(() => load());
   }, []);
+  useEffect(() => {
+    if (m?.shadow?.state !== "queued" || error) return;
+    const t = setInterval(() => run(() => load(m.mission)), 850);
+    return () => clearInterval(t);
+  }, [m, error]);
   function open(id) {
     run(async () => {
       await load(id);
@@ -267,6 +272,35 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
                 </div>
                 <Badge value={m.state} />
               </div>
+              {m.shadow && (
+                <section className="panel shadowTask">
+                  <div className="line">
+                    <h2>
+                      <ShieldCheck />
+                      Staging engine checks
+                    </h2>
+                    <Badge value={m.shadow.state} />
+                  </div>
+                  <p>
+                    Accepting this plan requests a Workflo admission inspection
+                    and one Handrail Edge shadow preview for a synthetic staging
+                    customer. No target writes. These checks do not verify the
+                    signup patch.
+                  </p>
+                  {m.shadow.state === "observed" && (
+                    <strong>Shadow evidence received</strong>
+                  )}
+                  {m.shadow.state === "needs_review" && (
+                    <strong>
+                      Engine check blocked. Review the trace before proceeding.
+                    </strong>
+                  )}
+                  <details>
+                    <summary>Dispatch plan, engine IDs and evidence</summary>
+                    {dump(m.shadow)}
+                  </details>
+                </section>
+              )}
               <div className="flow">
                 {steps.map((s, i) => (
                   <button key={s} onClick={() => select(i < 2 ? 0 : 1)}>
@@ -320,15 +354,17 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
                       Accept plan
                     </button>
                   )}
-                  {active && !m.report && (
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => act("check")}
-                    >
-                      Run regression
-                    </button>
-                  )}
+                  {active &&
+                    !m.report &&
+                    (!m.shadow || m.shadow.state === "observed") && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => act("check")}
+                      >
+                        Run regression
+                      </button>
+                    )}
                   {active && approved === 5 && (
                     <button
                       className="primary"

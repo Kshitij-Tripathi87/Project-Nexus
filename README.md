@@ -1,5 +1,13 @@
 # Project Nexus
 
+## Run BUG-101 with Workflo and Handrail
+
+After [preparing the pinned integration engines](integration/README.md), run `npm run demo:engines` in an interactive Windows terminal. Choose a temporary reviewer token when prompted, open the printed loopback URL and sign in. Review and accept the plan within the five-minute reviewer window. Press Enter in the terminal to end this disposable session. Export evidence before stopping. The terminal prints the session verification key in hexadecimal.
+
+Each BUG-101 plan binds a dedicated signed shadow task. Acceptance queues a Workflo admission-consistency inspection and a Handrail Edge preview for one staging fixture. Expand **Staging engine checks** to inspect both identities, evidence and dispatch history. A missing or inconsistent observation blocks regression. No external target receives an apply request. Workflo uses a substituted sandbox executor. The subsequent signup regression and five local customer corrections still use Nexus fixtures. The staging preview cannot authorize them.
+
+Run `npm run test:engines` for browser coverage and signed downloads in `.engines/demo-evidence/`. This launcher uses disposable databases and test identities. Use the separate persistent local mode below to exercise restart recovery without engine services.
+
 ## Run BUG-101 locally
 
 On the prepared Windows checkout run `npm run demo` and open [the authenticated console](http://127.0.0.1:8091/console/). Use the two-hour reviewer token printed in your terminal. Keep it private. The launcher needs Node dependencies, the Python environment in `.venv` and PostgreSQL binaries via `PG_BIN` or the existing local pg-bin.txt pointer. It creates a separate loopback database. No engine services or external credentials are needed.

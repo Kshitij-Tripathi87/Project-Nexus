@@ -1,6 +1,6 @@
 # Production gap register
 
-BUG-101 local demo is fixture-only. Real executor isolation, independent QA, deployment proof, independent human identity and Handrail Edge receipts remain open. The local reviewer token and development signature confer no production authority. Gate B and customer writes remain blocked.
+BUG-101 has a local fixture mode and a disposable staging mode with Workflo admission inspection and Handrail Edge shadow preview. Real executor isolation, independent QA, deployment proof, independent human identity and Handrail apply receipts remain open. The local reviewer token and development signature confer no production authority. Gate B and customer writes remain blocked.
 
 Decision basis is the [frozen pilot](PILOT_PRESERVATION_REGISTER.md), [architecture decisions 01–10](06_IMPLEMENTATION_ROADMAP.md), [pilot plan](PILOT_12_DAY_EXECUTION_PLAN.md) and Workflo ADR-0022. Test names refer to integration/ unless prefixed WF for the pinned Workflo tree. A local check covers only the behavior it exercised. Status is for production qualification.
 

@@ -78,6 +78,7 @@ async def exercise_api(binding, engines):
             key,
             {("handrail", "edge"): sender.public_key()},
             synthetic=True,
+            demo="engine_shadow" if os.getenv("NEXUS_ENGINE_DEMO") else False,
         )
         if os.getenv("NEXUS_BROWSER") in ("test", "pilot"):
             from integration.browser import exercise_browser

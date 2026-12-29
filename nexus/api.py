@@ -282,7 +282,12 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
 
     if demo:
         from nexus.demo import install
-        if not synthetic or engines or config.policy:
+        linked = demo == "engine_shadow"
+        if (
+            not synthetic
+            or (linked and (not config.policy or len(engines) != 4))
+            or (not linked and (engines or config.policy))
+        ):
             raise ValueError("Fixtures require isolated demo configuration")
         install(api, config, coordinator, identity, result, signer)
         return api

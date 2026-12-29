@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo:engines": "npm run build && .venv\\Scripts\\python.exe integration/run_pg.py --engine-demo",
+    "test:engines": "npm run build && .venv\\Scripts\\python.exe integration/run_pg.py --engine-browser",
     "demo": "npm run build && .venv\\Scripts\\python.exe -m integration.demo",
     "demo:reset": ".venv\\Scripts\\python.exe -m integration.demo reset",
     "test:demo": "npm run build && .venv\\Scripts\\python.exe -m integration.demo test",
