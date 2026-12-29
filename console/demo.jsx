@@ -282,10 +282,11 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
                     <Badge value={m.shadow.state} />
                   </div>
                   <p>
-                    Accepting this plan requests a Workflo admission inspection
-                    and one Handrail Edge shadow preview for a synthetic staging
-                    customer. No target writes. These checks do not verify the
-                    signup patch.
+                    Accepting requests a Workflo inspection and a Handrail
+                    shadow preview. Run regression then runs Workflo pytest on
+                    the two supplied versions and prepares five Handrail
+                    proposals. Each approval and apply affects only the
+                    disposable staging database.
                   </p>
                   {m.shadow.state === "observed" && (
                     <strong>Shadow evidence received</strong>
@@ -414,6 +415,14 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
                         <h2>
                           Regression checks <Badge value={m.report.qa} />
                         </h2>
+                        {m.report.workflo && (
+                          <details>
+                            <summary>
+                              Workflo pytest · baseline and candidate
+                            </summary>
+                            {dump(m.report.workflo)}
+                          </details>
+                        )}
                         {m.report.baseline.map((x, i) => (
                           <p key={i}>
                             {x.paid ? "Paid" : "Free"} · {x.actual} →{" "}
@@ -482,10 +491,23 @@ export default function Demo({ me, request, run, busy, error, logout, Brand }) {
                         {r.preview.before} → {r.preview.after}
                       </h3>
                       <p>{r.preview.policy} · 1 row</p>
+                      {r.preview.native && (
+                        <>
+                          <p>
+                            Handrail · {r.preview.native.id} · policy v
+                            {r.preview.native.policy_version}
+                          </p>
+                          <small>Preview digest</small>
+                          <code>{r.preview.native.preview_digest}</code>
+                          {r.result?.receipt && (
+                            <p>Edge receipt · {r.result.receipt}</p>
+                          )}
+                        </>
+                      )}
                       <small>
                         Expires {new Date(r.preview.expires).toLocaleString()}
                       </small>
-                      <p>Preview digest</p>
+                      <p>Nexus review digest</p>
                       <code>{r.digest}</code>
                       <details>
                         <summary>Review binding & receipt</summary>

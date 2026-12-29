@@ -197,7 +197,9 @@ function Console() {
     const response = await fetch("/nexus/v1/" + path, {
       ...options,
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(
+        path.startsWith("demo/") && options.method === "POST" ? 55000 : 15000,
+      ),
       headers: { Authorization: "Bearer " + token.current, ...options.headers },
     });
     if (response.status === 401) {
@@ -372,7 +374,8 @@ function Console() {
         </form>
       </main>
     );
-  if (me.demo) return <Demo {...{me, request, run, busy, error, logout, Brand}} />;
+  if (me.demo)
+    return <Demo {...{ me, request, run, busy, error, logout, Brand }} />;
   const attention = (r) => r.attention || r.state === "needs_review";
   const shown = rows.filter(
     (r) =>

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -7,9 +8,40 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import ValidationError
 
 from nexus import fixture
+from nexus.api import build_api
 from nexus.canonical import digest
 from nexus.control import Conflict
 from nexus.demo import Decision, Incident, shadow_evidence, verify
+
+
+@pytest.mark.parametrize(
+    "synthetic,mode,executor",
+    [
+        (False, "engine_shadow", object()),
+        (True, "engine_shadow", None),
+        (True, True, object()),
+    ],
+)
+def test_executor_cannot_downgrade_or_mount_on_non_synthetic_api(
+    synthetic, mode, executor
+):
+    signer = Ed25519PrivateKey.generate()
+    config = SimpleNamespace(
+        scope=None,
+        policy=object(),
+        dispatch_public_hex=signer.public_key().public_bytes_raw().hex(),
+    )
+    with pytest.raises(ValueError, match="isolated demo configuration"):
+        build_api(
+            None,
+            config,
+            (None,) * 4,
+            signer,
+            {},
+            synthetic=synthetic,
+            demo=mode,
+            execution=executor,
+        )
 
 
 def test_development_evidence(monkeypatch):

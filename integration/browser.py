@@ -75,7 +75,7 @@ async def exercise_browser(app, worker, tokens, key, scope):
                                 }
                             ).encode()
                         ),
-                        90,
+                        210,
                     )
                     assert child.returncode == 0
                 finally:

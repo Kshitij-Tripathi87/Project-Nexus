@@ -127,7 +127,14 @@ def shadow_evidence(task):
     return observed.model_dump(mode="json")
 
 
-async def execute(c, db, m, decision, cfg, signer, reviewer):
+def proposed_plan(scenario, execution):
+    plan = fixture(scenario)
+    if execution:
+        plan.update(execution.inputs())
+    return plan
+
+
+async def execute(c, db, m, decision, cfg, signer, reviewer, execution):
     mid = m["id"]
     data = view(m)
     plan = m["plan"]["fixture"]
@@ -155,7 +162,8 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
         await c.decide(mid, m["version"], "cancel", reason="Operator cancelled fixture")
         return
     require(
-        {k: v for k, v in plan.items() if k != "shadow"} == fixture(scenario)
+        {k: v for k, v in plan.items() if k != "shadow"}
+        == proposed_plan(scenario, execution)
         and not m["revoked"]
     )
     if op == "accept":
@@ -190,19 +198,27 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
     if op == "check":
         require(not data["report"] and target == m["digest"] and m["expires"] > now())
         evidence = shadow_evidence(task) if task else None
-        report = check(m, signer)
+        report = (
+            await execution.regression(m, signer) if execution else check(m, signer)
+        )
         previews = []
         if report["qa"] == "pass":
-            for customer in plan["customers"]:
-                row = await db.fetchrow(
-                    "INSERT INTO nexus.demo_customers VALUES($1,$2,$3,'standard',1) RETURNING tier,revision",
-                    cfg.scope.tenant,
-                    mid,
-                    customer,
+            native = await execution.call(m, reviewer, "prepare") if execution else None
+            for i, customer in enumerate(plan["customers"]):
+                row = (
+                    native[i]
+                    if execution
+                    else await db.fetchrow(
+                        "INSERT INTO nexus.demo_customers VALUES($1,$2,$3,'standard',1) RETURNING tier,revision",
+                        cfg.scope.tenant,
+                        mid,
+                        customer,
+                    )
                 )
                 previews.append(
                     {
                         "customer": customer,
+                        **({"native": row} if execution else {}),
                         "before": row["tier"],
                         "revision": row["revision"],
                         "after": plan["after"],
@@ -246,6 +262,8 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
                 and m["expires"] > now()
             )
             kind = "row_approved" if op == "approve" else "row_rejected"
+            if execution:
+                detail["handrail"] = await execution.call(m, reviewer, op, p)
             if op == "reject":
                 state = "needs_review"
         else:
@@ -257,8 +275,24 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
                 )
             )
             require(op == ("reconcile" if pending else "apply"))
+            proof = None
+            unknown = False
             if not pending:
                 require(m["expires"] > now())
+            if execution:
+                try:
+                    outcome = await execution.call(
+                        m, reviewer, "readback" if pending else "apply", p
+                    )
+                    applied = outcome["status"] != "STALE"
+                    unknown = outcome["status"] == "UNKNOWN_EFFECT"
+                    detail["handrail"] = outcome
+                    if outcome["status"] == "APPLIED":
+                        proof = outcome
+                except (Conflict, TimeoutError, OSError):
+                    applied = True
+                    unknown = True
+            elif not pending:
                 applied = await apply_one(
                     db,
                     cfg.scope.tenant,
@@ -266,12 +300,14 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
                     p,
                     scenario == "stale" and customer == "C",
                 )
+                unknown = scenario == "lost_ack" and customer == "C"
             if not pending and not applied:
                 kind, state = "row_stale", "needs_review"
-            elif not pending and scenario == "lost_ack" and customer == "C":
+            elif not pending and unknown:
                 kind = "unknown_effect"
             else:
-                proof = await readback(db, mid, p)
+                if not execution:
+                    proof = await readback(db, mid, p)
                 if proof:
                     kind = "readback_verified"
                     detail.update(
@@ -283,7 +319,17 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
                     if customer == "E":
                         state = "demo_complete"
                         for earlier in rows[:-1]:
-                            previous = await readback(db, mid, earlier["preview"])
+                            if execution:
+                                try:
+                                    previous = await execution.call(
+                                        m, reviewer, "readback", earlier["preview"]
+                                    )
+                                    if previous["status"] != "APPLIED":
+                                        previous = None
+                                except (Conflict, TimeoutError, OSError):
+                                    previous = None
+                            else:
+                                previous = await readback(db, mid, earlier["preview"])
                             if (
                                 not previous
                                 or str(previous["receipt"])
@@ -301,7 +347,7 @@ async def execute(c, db, m, decision, cfg, signer, reviewer):
     await c.advance(db, m, state, kind, detail)
 
 
-def install(api, cfg, coordinator, identity, result, signer):
+def install(api, cfg, coordinator, identity, result, signer, execution):
     prefix = "/nexus/v1/demo"
     key = Header(alias="Idempotency-Key", pattern=r"^[!-~]{8,96}$")
 
@@ -351,7 +397,7 @@ def install(api, cfg, coordinator, identity, result, signer):
                 require(saved["request_hash"] == fingerprint)
                 return json.loads(saved["response"])
             if mid is None:
-                plan = fixture(body.scenario)
+                plan = proposed_plan(body.scenario, execution)
                 if cfg.policy:
                     child = await c.create(
                         cfg.binding_id,
@@ -376,7 +422,7 @@ def install(api, cfg, coordinator, identity, result, signer):
                 require(m["plan"]["profile"] == "signup.fixture.v1")
                 if body.action in ("check", "apply", "reconcile"):
                     c = coordinator(cfg.worker_id, db)
-                await execute(c, db, m, body, cfg, signer, g)
+                await execute(c, db, m, body, cfg, signer, g, execution)
             response = {"mission": str(mid)}
             await db.execute(
                 "INSERT INTO nexus.idempotency VALUES($1,$2,$3,$4,$5)",
