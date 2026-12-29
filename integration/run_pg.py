@@ -192,11 +192,29 @@ def run():
                     env=env,
                 )
             if standalone:
-                cases = ["integration/test_control_plane.py"]
-            elif sys.argv[1:] in (["--browser"], ["--pilot"]):
-                if sys.argv[1] == "--pilot" and not sys.stdin.isatty():
+                cases = [
+                    "integration/test_control_plane.py",
+                    "integration/test_demo.py",
+                    "integration/test_i4_db.py",
+                ]
+            elif sys.argv[1:] in (
+                ["--browser"],
+                ["--pilot"],
+                ["--engine-demo"],
+                ["--engine-browser"],
+            ):
+                if (
+                    sys.argv[1] in ("--pilot", "--engine-demo")
+                    and not sys.stdin.isatty()
+                ):
                     sys.exit("Pilot requires an interactive terminal.")
-                env["NEXUS_BROWSER"] = "test" if sys.argv[1] == "--browser" else "pilot"
+                env["NEXUS_BROWSER"] = (
+                    "test"
+                    if sys.argv[1] in ("--browser", "--engine-browser")
+                    else "pilot"
+                )
+                if sys.argv[1].startswith("--engine-"):
+                    env["NEXUS_ENGINE_DEMO"] = "1"
                 if os.getenv("CHROME_PATH"):
                     env["CHROME_PATH"] = os.environ["CHROME_PATH"]
                 cases = [str(ROOT / "integration/test_engines.py"), "-s"]

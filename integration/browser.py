@@ -51,6 +51,53 @@ async def exercise_browser(app, worker, tokens, key, scope):
                     input, "Press Enter to stop and discard this session."
                 )
                 return
+            if os.getenv("NEXUS_ENGINE_DEMO"):
+                from nexus.demo import verify
+
+                folder = ROOT / ".engines" / "demo-evidence"
+                folder.mkdir(exist_ok=True)
+                (folder / "public.bin").write_bytes(key.public_key().public_bytes_raw())
+                child = await asyncio.create_subprocess_exec(
+                    "node",
+                    "integration/demo.mjs",
+                    cwd=ROOT,
+                    stdin=asyncio.subprocess.PIPE,
+                )
+                try:
+                    await asyncio.wait_for(
+                        child.communicate(
+                            json.dumps(
+                                {
+                                    "url": url,
+                                    "token": tokens["reviewer"],
+                                    "folder": str(folder),
+                                    "linked": True,
+                                }
+                            ).encode()
+                        ),
+                        210,
+                    )
+                    assert child.returncode == 0
+                finally:
+                    if child.returncode is None:
+                        child.kill()
+                        await child.wait()
+                inspections, previews = set(), set()
+                for scenario in ("normal", "stale", "lost_ack"):
+                    data = verify(
+                        json.loads((folder / (scenario + ".json")).read_bytes()),
+                        key.public_key(),
+                    )
+                    assert data["shadow"]["state"] == "observed"
+                    assert data["shadow"]["result"]["verdict"] == "unverified"
+                    inspections.add(data["shadow"]["result"]["workflo"]["id"])
+                    previews.add(data["shadow"]["result"]["handrail"]["id"])
+                    assert (
+                        data["events"][2]["detail"]["shadow"]
+                        == data["shadow"]["result"]
+                    )
+                assert len(inspections) == len(previews) == 3
+                return
             child = await asyncio.create_subprocess_exec(
                 "node",
                 "integration/browser.mjs",

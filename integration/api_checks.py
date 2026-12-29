@@ -71,6 +71,32 @@ async def exercise_api(binding, engines):
             policy=policy,
         )
         c = worker(pool, config, engines, lambda: config)
+        if os.getenv("NEXUS_ENGINE_DEMO"):
+            from integration.browser import exercise_browser
+            from integration.signup import disposable
+
+            async with disposable() as execution:
+                app = build_api(
+                    pool,
+                    config,
+                    engines,
+                    key,
+                    {},
+                    synthetic=True,
+                    demo="engine_shadow",
+                    execution=execution,
+                )
+                await exercise_browser(app, c, tokens, key, scope)
+                async with c.transaction() as db:
+                    assert (
+                        await db.fetchval("SELECT count(*) FROM nexus.demo_customers")
+                        == 0
+                    )
+                    assert (
+                        await db.fetchval("SELECT count(*) FROM nexus.demo_receipts")
+                        == 0
+                    )
+            return
         app = build_api(
             pool,
             config,

@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS nexus.missions (
     request_key text NOT NULL CHECK(length(request_key) BETWEEN 1 AND 128),
     intent text NOT NULL CHECK(length(intent) BETWEEN 1 AND 500),
     version bigint NOT NULL CHECK(version > 0),
-    state text NOT NULL CHECK(state IN ('awaiting_plan','queued','observed','cancelled','needs_review')),
+    state text NOT NULL CHECK(state IN ('awaiting_plan','queued','observed','code_verified','cancelled','needs_review')),
     PRIMARY KEY (tenant,id), UNIQUE (tenant,request_key),
     FOREIGN KEY (tenant,binding) REFERENCES nexus.bindings(tenant,id)
 );

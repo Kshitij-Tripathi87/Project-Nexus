@@ -4,6 +4,7 @@ dist/
 smoke*.png
 
 .engines/
+.nexus-demo*/
 .venv/
 __pycache__/
 .pytest_cache/

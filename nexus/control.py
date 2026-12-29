@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from nexus.canonical import digest, encode
 from nexus.dispatch import TOOLS, expected_stage
 from nexus.dispatch import profile as dispatch_profile
+
 from nexus.engines import execute_shadow
 from nexus.observe import Binding, Rejected, Unavailable, observe
 
@@ -25,12 +26,22 @@ class Scope:
 
 
 MOVES = {
+    "observed": {
+        "code_verified": {"code_verified"},
+    },
     "awaiting_plan": {
         "mission_replanned": {"awaiting_plan"},
         "plan_accepted": {"queued"},
         "cancelled": {"cancelled"},
     },
     "queued": {
+        "fixture_checked": {"queued","needs_review"},
+        "row_approved": {"queued"},
+        "unknown_effect": {"queued"},
+        "readback_verified": {"queued","demo_complete"},
+        "row_stale": {"needs_review"},
+        "readback_failed": {"needs_review"},
+        "row_rejected": {"needs_review"},
         "cancelled": {"cancelled"},
         "cancel_pending_reconciliation": {"needs_review"},
         "dispatch_blocked": {"needs_review"},
@@ -52,7 +63,7 @@ FACTS = {
 
 
 def require_transition(old, new, kind):
-    if kind in FACTS and old == new and old in {"queued", "observed", "needs_review"}:
+    if kind in FACTS and old == new and old in {"queued", "observed", "needs_review", "code_verified"}:
         return
     if new not in MOVES.get(old, {}).get(kind, set()):
         raise Conflict("Illegal transition")
@@ -175,7 +186,7 @@ class Coordinator:
             ],
         )
 
-    async def create(self, key, intent, request_key, profile="observe.v1"):
+    async def create(self, key, intent, request_key, profile="observe.v1", *, fixture=None):
         intent = intent.strip()
         async with self.transaction() as db:
             b = await self.binding(db, key)
@@ -220,6 +231,8 @@ class Coordinator:
                 plan["action"] = "customer.set_support_tier"
                 plan["environment"] = self.policy.environment
                 plan["support_tier"] = self.policy.support_tier
+            elif profile == "signup.fixture.v1" and fixture:
+                plan.update(steps=fixture["steps"], fixture=fixture)
             elif profile != "observe.v1":
                 raise Conflict("Workflow profile unavailable")
             await self.save_plan(db, mid, plan)
@@ -258,6 +271,149 @@ class Coordinator:
                 "events": [dict(e) for e in events],
                 "result": json.loads(result) if result else None,
             }
+
+    async def verify_isolation_receipt(self, mid, receipt_bytes, expect, now):
+        """Verify a Workflo v5 isolation receipt and record the typed outcome.
+
+        The verifier (nexus.isolation.inspect_receipt) is the single source of
+        truth. The caller supplies operator-pinned Expectations from trusted
+        configuration; never from the receipt payload. Returns the typed
+        verification record. Raises Conflict on mission-level failure.
+        """
+        from nexus.isolation import inspect_receipt  # lazy: breaks import cycle
+        try:
+            evaluated = inspect_receipt(receipt_bytes, expect, now)
+        except (ValueError, RecursionError, OverflowError) as exc:
+            # Record rejected outcome with reason, then fail closed.
+            async with self.transaction() as db:
+                m = await db.fetchrow(
+                    "SELECT * FROM nexus.missions WHERE id=$1 FOR UPDATE", mid
+                )
+                if not m:
+                    raise Conflict("Unknown mission") from None
+                reason = type(exc).__name__ + ": " + str(exc)
+                await db.execute(
+                    """INSERT INTO nexus.isolation_receipts
+                    (tenant,mission,receipt_id,run_id,attempt_id,sandbox_id,
+                     payload_digest,qa_claim,verifier_key_id,outcome,reason)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'rejected',$10)
+                    ON CONFLICT DO NOTHING""",
+                    self.scope.tenant,
+                    mid,
+                    expect.receipt_id,
+                    expect.run_id,
+                    expect.attempt_id,
+                    expect.sandbox_id,
+                    "sha256:" + "0" * 64,
+                    "inconclusive",
+                    expect.key_id,
+                    reason,
+                )
+            raise Conflict("Isolation receipt rejected") from None
+
+        async with self.transaction() as db:
+            m = await db.fetchrow(
+                "SELECT * FROM nexus.missions WHERE id=$1 FOR UPDATE", mid
+            )
+            if not m:
+                raise Conflict("Unknown mission")
+            # Replay fence: a verified receipt_id may only ever advance one
+            # mission. An already-recorded receipt for another mission blocks.
+            other = await db.fetchval(
+                """SELECT mission FROM nexus.isolation_receipts
+                WHERE tenant=$1 AND receipt_id=$2 AND outcome='verified'
+                AND mission<>$3 LIMIT 1""",
+                self.scope.tenant,
+                expect.receipt_id,
+                mid,
+            )
+            if other:
+                raise Conflict("Receipt already bound to another mission")
+            await db.execute(
+                """INSERT INTO nexus.isolation_receipts
+                (tenant,mission,receipt_id,run_id,attempt_id,sandbox_id,
+                 payload_digest,qa_claim,verifier_key_id,outcome,reason)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'verified',NULL)
+                ON CONFLICT DO NOTHING""",
+                self.scope.tenant,
+                mid,
+                expect.receipt_id,
+                expect.run_id,
+                expect.attempt_id,
+                expect.sandbox_id,
+                evaluated["payload_digest"],
+                evaluated["qa_claim"],
+                expect.key_id,
+            )
+            return evaluated
+
+    async def record_qa_evidence(self, mid, report_digest, verdict):
+        """Record independent QA evidence bound to the same mission."""
+        if verdict not in ("pass", "fail", "inconclusive"):
+            raise Conflict("Invalid QA verdict")
+        if not report_digest or not report_digest.startswith("sha256:"):
+            raise Conflict("Invalid report digest")
+        async with self.transaction() as db:
+            m = await db.fetchrow(
+                "SELECT * FROM nexus.missions WHERE id=$1 FOR UPDATE", mid
+            )
+            if not m:
+                raise Conflict("Unknown mission")
+            await db.execute(
+                """INSERT INTO nexus.qa_records(tenant,mission,report_digest,verdict)
+                VALUES($1,$2,$3,$4) ON CONFLICT (tenant,mission) DO NOTHING""",
+                self.scope.tenant,
+                mid,
+                report_digest,
+                verdict,
+            )
+
+    async def advance_code_verified(self, mid):
+        """Attempt observed -> code_verified. Fail closed unless ALL gates pass.
+
+        Exit criteria (I4):
+        - a verified isolation receipt recorded for this mission;
+        - independent QA evidence recorded with verdict='pass';
+        - no open attention items for this mission.
+        Anything less leaves the mission in 'observed'.
+        """
+        async with self.transaction() as db:
+            m = await db.fetchrow(
+                "SELECT * FROM nexus.missions WHERE id=$1 FOR UPDATE", mid
+            )
+            if not m:
+                raise Conflict("Unknown mission")
+            if m["state"] != "observed":
+                raise Conflict("Mission is not observed")
+            receipt = await db.fetchval(
+                """SELECT CASE WHEN bool_and(qa_claim='pass') THEN count(*) ELSE 0 END
+                FROM nexus.isolation_receipts
+                WHERE tenant=$1 AND mission=$2 AND outcome='verified'""",
+                self.scope.tenant,
+                mid,
+            )
+            qa = await db.fetchval(
+                """SELECT verdict FROM nexus.qa_records
+                WHERE tenant=$1 AND mission=$2""",
+                self.scope.tenant,
+                mid,
+            )
+            attention = await db.fetchval(
+                "SELECT count(*) FROM nexus.attention WHERE mission=$1", mid
+            )
+            if not receipt or qa != "pass" or attention:
+                raise Conflict("Verification gates incomplete")
+            await self.advance(
+                db,
+                m,
+                "code_verified",
+                "code_verified",
+                {
+                    "verified_receipt_count": int(receipt),
+                    "qa_verdict": qa,
+                },
+            )
+            return True
 
     async def advance(self, db, m, state, kind, detail):
         require_transition(m["state"], state, kind)
@@ -395,7 +551,7 @@ class Coordinator:
                 JOIN nexus.plans p ON p.tenant=m.tenant AND p.mission=m.id
                 JOIN nexus.outbox o ON (o.tenant,o.mission)=(m.tenant,m.id)
                 JOIN nexus.bindings b ON (b.tenant,b.id)=(m.tenant,m.binding)
-                WHERE p.revision=o.revision AND ($4::uuid IS NULL OR m.binding=$4) AND ($4::uuid IS NOT NULL OR coalesce(p.body->>'profile','observe.v1')='observe.v1') AND m.state='queued' AND o.state IN ('ready','leased') AND o.available_at<=clock_timestamp()
+                WHERE p.revision=o.revision AND coalesce(p.body->>'profile','observe.v1') IN ('observe.v1','shadow.v1') AND ($4::uuid IS NULL OR m.binding=$4) AND ($4::uuid IS NOT NULL OR coalesce(p.body->>'profile','observe.v1')='observe.v1') AND m.state='queued' AND o.state IN ('ready','leased') AND o.available_at<=clock_timestamp()
                 AND b.workspace=$1 AND b.project=$2 AND b.environment=$3
                 ORDER BY o.available_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED""",
                 s.workspace,

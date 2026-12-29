@@ -148,7 +148,7 @@ def workflow(m, grant):
     }
 
 
-def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=False):
+def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=False, demo=False, execution=None):
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
     auth = HTTPBearer(auto_error=False)
     prefix = "/nexus/v1"
@@ -276,8 +276,22 @@ def build_api(pool, config, engines, signer, keys, current=None, *, synthetic=Fa
                 "enabled": config.enabled,
                 "shadow_available": config.policy is not None,
                 "synthetic": synthetic,
+                **({"demo": True} if demo else {}),
             },
         )
+
+    if demo:
+        from nexus.demo import install
+        linked = demo == "engine_shadow"
+        if (
+            not synthetic
+            or linked != (execution is not None)
+            or (linked and (not config.policy or len(engines) != 4))
+            or (not linked and (engines or config.policy))
+        ):
+            raise ValueError("Fixtures require isolated demo configuration")
+        install(api, config, coordinator, identity, result, signer, execution)
+        return api
 
     @api.get(prefix + "/health/engines")
     async def health(req: Request, g: Grant = identity):
