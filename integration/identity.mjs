@@ -153,6 +153,8 @@ try {
     assert.equal((await lookup(proofs)).finding,"matched")
     await engineer.getByText("matched · shadow only").waitFor()
     await capture("matched")
+    const aligned=await engineer.request.post(url+"/fixture/p6/start")
+    assert.deepEqual((await aligned.json()).drift,[])
   }
   await click("Open incident graph")
   await engineer.getByText("Observer evidence",{exact:false}).waitFor()
@@ -167,6 +169,31 @@ try {
   await engineer.locator(".dl .gv-row").first().click()
   await engineer.getByText("Evidence lineage",{exact:true}).waitFor()
   console.log("P5 delivery, signed graph and evidence navigation passed",prefix)
+  if(!live){
+    const shot=name=>engineer.screenshot({path:".engines/p6-"+name+".png",fullPage:true,animations:"disabled"})
+    await nav("Integration health")
+    await engineer.getByText("aligned",{exact:true}).waitFor()
+    await shot("connected")
+    await click("App setup")
+    await engineer.getByText("GitHub App setup").waitFor()
+    await shot("onboarding")
+    await click("View evidence")
+    await click("Request check")
+    await engineer.getByText("Check queued").waitFor()
+    const drift=await engineer.request.post(url+"/fixture/p6/drift")
+    assert.deepEqual((await drift.json()).drift,["revision_changed"])
+    await click("Reload health")
+    await engineer.getByText("Deployment drift detected").waitFor()
+    await shot("drift")
+    await engineer.setViewportSize({width:390,height:844})
+    assert.ok(await engineer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await shot("mobile")
+    await engineer.setViewportSize({width:1440,height:940})
+    await click("Open incident graph")
+    await engineer.locator(".dl-node").getByText("revision changed",{exact:true}).waitFor()
+    await shot("graph")
+    console.log("P6 installation, signed webhook, refresh, drift and graph passed")
+  }
   await owner.reload()
   await button(owner,"Team & access").click()
   await owner.getByLabel("Provider subject").fill("browser-reviewer")
@@ -226,7 +253,7 @@ try {
   await button(owner,"Save and revoke sessions").click();
   await owner.getByText(/browser-engineer.*Disabled/).waitFor();
   await owner.screenshot({path:".engines/managed-team.png",fullPage:true});
-  await button(engineer,"Refresh").click();
+  // The session monitor can revoke access before a manual refresh. Require automatic clearing.
   await engineer.getByRole("heading",{name:"Organization sign-in"}).waitFor();
   assert.equal(await engineer.getByText("Investigate stale subscription").count(),0);
   await button(owner,"Sign out").click();

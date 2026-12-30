@@ -121,6 +121,17 @@ async def run_managed(mode, port):
         if not await pool.fetchval("""SELECT current_user='nexus_runtime' AND NOT rolsuper AND NOT rolbypassrls
             AND to_regclass('nexus.sessions') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
             raise ValueError("Restricted migrated database required")
+        if mode in ("integrations", "integrations-once"):
+            from nexus.integrations import tick
+
+            while current():
+                for realm in cfg.realms:
+                    for site in realm.sites:
+                        await tick(pool, site, current)
+                if mode == "integrations-once":
+                    return
+                await asyncio.sleep(5)
+            raise ValueError("Restart after configuration change")
         clients = {}
         workers = []
         tokens = set()
@@ -196,6 +207,8 @@ async def run(mode, port):
         if "NEXUS_CONFIG" in os.environ:
             raise ValueError("Select one identity mode")
         return await run_managed(mode, port)
+    if mode.startswith("integrations"):
+        raise ValueError("Managed configuration required")
     async with connections() as (pool, engines):
         from nexus.identity import require_legacy
 
@@ -241,7 +254,9 @@ async def run(mode, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["api", "worker", "once"])
+    parser.add_argument(
+        "mode", choices=["api", "worker", "once", "integrations", "integrations-once"]
+    )
     parser.add_argument("--port", type=int, default=8090)
     args = parser.parse_args()
     try:

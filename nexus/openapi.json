@@ -1018,6 +1018,56 @@
         ]
       }
     },
+    "/nexus/v1/integration-health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_nexus_v1_integration_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/integration-refresh": {
+      "post": {
+        "summary": "Enqueue",
+        "operationId": "enqueue_nexus_v1_integration_refresh_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
     "/nexus/v1/environments": {
       "get": {
         "summary": "Registry",
@@ -2893,6 +2943,49 @@
           }
         ]
       }
+    },
+    "/hooks/github/{binding}": {
+      "post": {
+        "summary": "Github Hook",
+        "operationId": "github_hook_hooks_github__binding__post",
+        "parameters": [
+          {
+            "name": "binding",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Binding"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "GitHubSignature": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3985,6 +4078,11 @@
       "DirectoryBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "GitHubSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Hub-Signature-256"
       }
     }
   }

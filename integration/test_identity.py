@@ -120,12 +120,19 @@ def native(refs, requests):
 
 
 @pytest_asyncio.fixture
-async def tenant_pair(monkeypatch):
+async def tenant_pair(monkeypatch, request):
     from integration.delivery_fixture import Fixture
 
     delivery_fixture = Fixture(
         monkeypatch, os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1"
     )
+    if (
+        request.node.name.startswith(("test_integration_app", "test_managed_browser"))
+        and os.getenv("NEXUS_TEST_PUBLIC_GITHUB") != "1"
+    ):
+        from integration.delivery_fixture import AppFixture
+
+        delivery_fixture = AppFixture(monkeypatch)
     if "NEXUS_TEST_DSN" not in os.environ:
         pytest.skip("Use integration/run_pg.py --nexus")
     async with AsyncExitStack() as stack:
@@ -160,6 +167,9 @@ async def tenant_pair(monkeypatch):
             binding = await Coordinator(pool, scope, worker, engines).register(refs)
             site = Site(
                 github=delivery_fixture.source,
+                github_app=getattr(delivery_fixture, "app", None)
+                if slug == "red"
+                else None,
                 scope=scope,
                 binding_id=binding,
                 worker_id=worker,
@@ -884,3 +894,105 @@ async def test_delivery(tenant_pair):
     assert (await actor.get(root + "/incident-graph")).json()["data"]["record"][
         "finding"
     ] == "mission_changed"
+
+
+@pytest.mark.asyncio
+async def test_integration_app(tenant_pair):
+    from integration.delivery_fixture import RUN, SHA
+    from nexus.integrations import observe, tick
+
+    pool, cfg, login, browser, _, requests, _, _, _, fx = tenant_pair
+    site = cfg.realms[0].sites[0]
+    owner = await login("red", "owner-red")
+    await invite(owner, "release", "engineer")
+    engineer = await login("red", "release")
+    blue = await login("blue", "owner-blue")
+    health = "/nexus/v1/integration-health"
+    refresh = "/nexus/v1/integration-refresh"
+    assert (await blue.get(health)).json()["data"] == {"status": "not_configured"}
+    assert (await owner.post(refresh, json={})).status_code == 403
+    assert (await engineer.post(refresh, json={})).status_code == 202
+    mid = (await create(engineer, site.scope)).json()["data"]["mission_id"]
+    before = list(requests)
+    root = MISSIONS + "/" + mid
+    check = await engineer.post(
+        root + "/delivery",
+        json={"source_sha": SHA, "run_id": RUN, "mission_version": 1},
+        headers={"Idempotency-Key": str(uuid4())},
+    )
+    assert check.status_code == 200, check.text
+    anon = await browser()
+    hook = "/hooks/github/" + str(site.binding_id)
+    data, headers = fx.hook()
+    assert (
+        await anon.post(hook, content=data + b" ", headers=headers)
+    ).status_code == 401
+    assert (await anon.post(hook, content=data, headers=headers)).json() == {
+        "status": "queued"
+    }
+    headers["X-GitHub-Delivery"] = str(uuid4())
+    assert (await anon.post(hook, content=data, headers=headers)).json() == {
+        "status": "duplicate"
+    }
+    assert (await anon.post(hook, content=b"x" * 65537)).status_code == 413
+    fx.revision = "9" * 40
+    result = await tick(pool, site)
+    assert result["drift"] == ["revision_changed", "build_missing"]
+    assert await tick(pool, site) is None
+    state = (await engineer.get(health)).json()["data"]
+    assert state["status"] == "verified" and len(state["history"]) == 1
+    assert fx.secret not in str(state) and "fixture-token" not in str(state)
+    graph = (await engineer.get(root + "/incident-graph")).json()["data"]["record"]
+    assert graph["refresh"]["delivery"] == check.json()["data"]["id"]
+    assert graph["authority"] == "shadow_only"
+    fx.permission = "write"
+    with pytest.raises(ValueError):
+        await observe(site, None)
+    fx.permission = "read"
+    fx.suspended = "2026-12-30"
+    with pytest.raises(ValueError):
+        await observe(site, None)
+    assert requests == before
+
+
+@pytest.mark.asyncio
+async def test_integration_app_worker(tenant_pair, monkeypatch, tmp_path):
+    from nexus.delivery import source_pin
+    from nexus.integrations import tick
+    from nexus.runtime import run
+
+    pool, cfg, login, browser, _, _, _, _, _, fx = tenant_pair
+    site = cfg.realms[0].sites[0]
+    modified = site.model_copy(
+        update={
+            "github_app": site.github_app.model_copy(update={"environment": "other"})
+        }
+    )
+    assert source_pin(modified) != source_pin(site)
+    owner = await login("red", "owner-red")
+    path = tmp_path / "managed.json"
+    path.write_text(cfg.model_dump_json())
+    monkeypatch.setenv("NEXUS_MANAGED_CONFIG", str(path))
+    monkeypatch.setenv("NEXUS_DSN", os.environ["NEXUS_TEST_DSN"])
+    fx.suspended = "2026-12-30"
+    await run("integrations-once", 8090)
+    status = (await owner.get("/nexus/v1/integration-health")).json()["data"]
+    assert status["status"] == "unconfirmed"
+    assert status["history"][0]["drift"] == ["provider_unconfirmed"]
+    assert await tick(pool, site, lambda: False) is None
+    assert (await owner.get("/nexus/v1/governance-audit")).json()["data"][0][
+        "kind"
+    ] == "integration"
+    client = await browser()
+    raw, headers = fx.hook()
+    import hmac
+
+    raw = raw.replace(b"87541", b"87542")
+    headers["X-Hub-Signature-256"] = (
+        "sha256=" + hmac.digest(fx.secret.encode(), raw, "sha256").hex()
+    )
+    assert (
+        await client.post(
+            "/hooks/github/" + str(site.binding_id), content=raw, headers=headers
+        )
+    ).status_code == 400

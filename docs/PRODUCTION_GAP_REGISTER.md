@@ -1,5 +1,9 @@
 # Production gap register
 
+## P6 integration health · 2026-12-30
+
+PARTIAL. [Scope, rollback and qualification](../integration/P6-qualification.md). Local signed webhook, worker and drift checks use simulated GitHub App and deployment responses. Real App consent, public webhook ingress, trusted runtime evidence and production review remain blocked.
+
 ## P5 delivery assurance · 2026-12-30
 
 NO-GO. [Pilot evidence and remaining trust gates](../integration/P5-qualification.md). Public GitHub reads exercised. Artifact matching used disposable signers. No customer runtime or independent production signers qualified. Shadow authority only.

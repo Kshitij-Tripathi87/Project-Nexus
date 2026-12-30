@@ -74,8 +74,8 @@ def client():
     )
 
 
-async def github(source, body):
-    token = os.getenv(source.token_env) if source.token_env else None
+async def github(source, body, installation_token=None):
+    token = os.getenv(source.token_env) if source.token_env else installation_token
     if source.token_env and not token:
         raise ValueError("No credential")
     headers = {"Accept": "application/vnd.github+json"}
@@ -135,9 +135,22 @@ async def github(source, body):
         }
 
 
+def source_pin(cfg):
+    source = cfg.github.model_dump(exclude={"token_env"})
+    app = getattr(cfg, "github_app", None)
+    if app:
+        source["app"] = app.model_dump(exclude={"interval"})
+    return digest(source)
+
+
 def context(config, mid, plan, ci):
     return {
         "schema": "nexus.delivery.v1",
+        **(
+            {"source_pin": source_pin(config)}
+            if getattr(config, "github_app", None)
+            else {}
+        ),
         **jsonable_encoder(config.scope),
         "binding": str(config.binding_id),
         "mission": str(mid),
@@ -292,7 +305,12 @@ def install_delivery(
                 raise Problem(409, "MISSION_CHANGED")
         try:
             async with asyncio.timeout(12):
-                ci = await github(source, body)
+                token = None
+                if getattr(cfg, "github_app", None):
+                    from nexus.integrations import authenticate
+
+                    token = await authenticate(cfg)
+                ci = await github(source, body, token)
         except (
             httpx.HTTPError,
             TimeoutError,
@@ -321,7 +339,7 @@ def install_delivery(
                 **ci,
                 "finding": finding,
                 "context": subject,
-                "config_digest": digest(source.model_dump(exclude={"token_env"})),
+                "config_digest": source_pin(cfg),
             }
             row = await db.fetchrow(
                 """INSERT INTO nexus.delivery
@@ -359,7 +377,7 @@ def install_delivery(
                     or delivery["mission_version"] != m["version"]
                 ):
                     blocker = "mission_changed"
-                elif not source or delivery["config_digest"] != digest(env()["source"]):
+                elif not source or delivery["config_digest"] != source_pin(cfg):
                     blocker = "configuration_changed"
                 elif (
                     blocker == "matched"
@@ -368,6 +386,11 @@ def install_delivery(
                     > 300
                 ):
                     blocker = "stale_observation"
+            from nexus.integrations import snapshot
+
+            sync = await snapshot(db, cfg, row["id"]) if row else None
+            if sync and sync["drift"] and blocker == "matched":
+                blocker = sync["drift"][0]
             observed = await db.fetchval(
                 "SELECT result FROM nexus.observations WHERE tenant=$1 AND mission=$2",
                 s.tenant,
@@ -394,6 +417,7 @@ def install_delivery(
                     "environment": env(),
                     "mission": m,
                     "delivery": delivery,
+                    "refresh": sync,
                     "finding": blocker,
                     "workflo": obs.get("workflo", {}).get("status"),
                     "handrail": obs.get("handrail", {}).get("status"),
