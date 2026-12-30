@@ -1,5 +1,9 @@
 # Production gap register
 
+## P7 incident response · 2026-12-30
+
+PARTIAL. [Qualification and rollback](../integration/P7-qualification.md). The incident workflow uses synthetic provider evidence. Real customer routing, independent review, worker availability, retention and production keys remain unqualified.
+
 ## P6 integration health · 2026-12-30
 
 PARTIAL. [Scope, rollback and qualification](../integration/P6-qualification.md). Local signed webhook, worker and drift checks use simulated GitHub App and deployment responses. Real App consent, public webhook ingress, trusted runtime evidence and production review remain blocked.

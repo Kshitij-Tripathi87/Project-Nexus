@@ -237,6 +237,7 @@ def install(
               SELECT recorded_at AS at,actor,kind,id,revision,coalesce(body->>'status',body->>'state') AS outcome,
                coalesce(body->>'capability',body->>'name') AS subject FROM nexus.governance WHERE tenant=$1 AND binding=$2
               UNION ALL SELECT observed_at,actor,'delivery',id,mission_version,body->>'finding',body->>'repository' FROM nexus.delivery WHERE tenant=$1 AND binding=$2
+              UNION ALL SELECT recorded_at,actor,'incident',stream,version,kind,coalesce(body->>'reason','Incident rules') FROM nexus.response_events WHERE tenant=$1 AND binding=$2
               UNION ALL SELECT recorded_at,(body->>'actor')::uuid,'integration',id,1,
                 coalesce(body->'drift'->>0,body->>'connection',body->>'event','requested'),'GitHub '||kind
                 FROM nexus.integration_events WHERE tenant=$1 AND binding=$2 AND kind<>'claim'

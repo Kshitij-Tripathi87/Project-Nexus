@@ -71,6 +71,10 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                 from nexus.integrations import tick
 
                 site = cfg.realms[0].sites[0]
+                if phase == "recovery":
+                    from integration.delivery_fixture import SHA
+
+                    fixture.revision = SHA
                 if phase == "drift":
                     fixture.revision = "7" * 40
                     raw, headers = fixture.hook()
@@ -147,7 +151,7 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                 "node", "integration/identity.mjs", origin
             )
             try:
-                assert await asyncio.wait_for(child.wait(), 75) == 0
+                assert await asyncio.wait_for(child.wait(), 110) == 0
                 from pathlib import Path
 
                 from nexus.assurance import parse, verify
@@ -156,6 +160,32 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                 site = cfg.realms[0].sites[0]
                 from nexus.canonical import encode
 
+                if not live:
+                    from nexus.canonical import digest
+
+                    incident = parse(Path(".engines/p7-response.json").read_text())
+                    signer.public_key().verify(
+                        bytes.fromhex(incident.pop("signature")),
+                        encode(incident).encode(),
+                    )
+                    record = incident["record"]
+                    assert incident["record_digest"] == digest(record)
+                    assert record["authority"] == "shadow_only"
+                    assert [e["kind"] for e in record["events"]] == [
+                        "escalate",
+                        "acknowledge",
+                        "assign",
+                        "opened",
+                    ]
+                    initial = record["events"][-1]["body"]
+                    assert initial["rule"]["critical_minutes"] == 10
+                    assert initial["evidence_digest"] == digest(initial["evidence"])
+                    assert initial["evidence"]["observation"]["drift"] == [
+                        "revision_changed"
+                    ]
+                    Path(".engines/p7-response.pub").write_text(
+                        signer.public_key().public_bytes_raw().hex()
+                    )
                 suffix = "live" if live else "fixture"
                 graph = parse(Path(".engines/p5-" + suffix + ".json").read_text())
                 signer.public_key().verify(
