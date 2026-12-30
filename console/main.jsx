@@ -308,6 +308,7 @@ function Console({managed,onAccess,onLogout,expired}) {
     [health, setHealth] = useState({});
   const [tab, setTab] = useState(0),
     [query, setQuery] = useState(""),
+    [workspacePage, setWorkspacePage] = useState("overview"),
     [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
