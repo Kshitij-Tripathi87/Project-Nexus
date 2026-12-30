@@ -237,6 +237,10 @@ try {
     await click("Resolve incident")
     await engineer.locator(".ir-summary").getByRole("button",{name:/Resolved.*1/}).click()
     await engineer.locator(".ir-history").getByText("Resolved",{exact:true}).waitFor()
+    await engineer.getByText("Recovery confirmed and incident closed by the responder.",{exact:true}).waitFor()
+    const closed=engineer.waitForEvent("download")
+    await click("Export evidence")
+    await (await closed).saveAs(".engines/p7-closed.json")
     await capture7("resolved")
     console.log("P7 drift to incident, assignment, acknowledgment, escalation, export, graph, recovery and human closure passed")
   }

@@ -494,9 +494,11 @@ export default function Response({ request, me, navigate, setPending }) {
                       {item.evidence_digest.slice(0, 23)}…
                     </Field>
                     <p>
-                      {item.clear
-                        ? "Recovery observed. Review the evidence before closure."
-                        : item.findings.map(name).join(" · ")}
+                      {item.resolved
+                        ? "Recovery confirmed and incident closed by the responder."
+                        : item.clear
+                          ? "Recovery observed. Review the evidence before closure."
+                          : item.findings.map(name).join(" · ")}
                     </p>
                     <div className="gv-actions">
                       <button

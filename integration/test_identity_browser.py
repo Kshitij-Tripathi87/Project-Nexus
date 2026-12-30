@@ -183,6 +183,17 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                     assert initial["evidence"]["observation"]["drift"] == [
                         "revision_changed"
                     ]
+                    closed = parse(Path(".engines/p7-closed.json").read_text())
+                    signer.public_key().verify(
+                        bytes.fromhex(closed.pop("signature")), encode(closed).encode()
+                    )
+                    assert closed["record_digest"] == digest(closed["record"])
+                    history = closed["record"]["events"]
+                    assert [x["kind"] for x in history[:2]] == ["resolve", "recovered"]
+                    assert (
+                        history[0]["body"]["resolved"]
+                        and history[2:] == record["events"]
+                    )
                     Path(".engines/p7-response.pub").write_text(
                         signer.public_key().public_bytes_raw().hex()
                     )
