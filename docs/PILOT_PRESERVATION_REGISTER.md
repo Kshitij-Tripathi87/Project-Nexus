@@ -1,5 +1,9 @@
 # Pilot preservation register
 
+## P7 · 2026-12-30
+
+P6 base 6df25d1 preserved. No changes to external engines or their existing local pilot patches. P7 adds migration 016, control-plane response handling, console and tests. [Qualification record](../integration/P7-qualification.md).
+
 ## P6 · 2026-12-30
 
 P5 base 8848897 preserved. No upstream engine edits. Workflo checkout 9782c2b with existing pilot edits. Handrail checkout HEAD 1f83128 with staged tree matching 6f291be and existing working-tree pilot edits. Qualification uses these local fixtures only. See [P6](../integration/P6-qualification.md).

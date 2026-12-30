@@ -15,6 +15,7 @@ TABLES = (
     "missions",
     "delivery",
     "integration_events",
+    "response_events",
     "plans",
     "events",
     "outbox",

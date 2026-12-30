@@ -286,6 +286,8 @@ async def target(db, site):
 
 async def tick(pool, site, current=lambda: True):
     """Claim one observation. A lost process can delay but cannot overwrite a later check."""
+    from nexus.response import collect, escalate_due
+
     if not site.github_app or not site.github_app.installation_id or not current():
         return
     async with scoped(pool, site.scope) as db:
@@ -295,6 +297,7 @@ async def tick(pool, site, current=lambda: True):
             "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
             "app:" + str(site.binding_id),
         )
+        await escalate_due(db, site)
         prior = await recent(db, site, "claim")
         trigger = "schedule"
         if prior and prior["age"] < 20:
@@ -371,7 +374,8 @@ async def tick(pool, site, current=lambda: True):
                 return
             result.update(delivery=str(row["id"]), mission=str(row["mission"]))
         result.update(claim=str(claim), trigger=trigger, config=pins(site))
-        await append(db, site, "check", result)
+        check = await append(db, site, "check", result)
+        await collect(db, site, check, result, row)
         return result
 
 

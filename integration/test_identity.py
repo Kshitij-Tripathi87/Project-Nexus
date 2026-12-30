@@ -980,9 +980,8 @@ async def test_integration_app_worker(tenant_pair, monkeypatch, tmp_path):
     assert status["status"] == "unconfirmed"
     assert status["history"][0]["drift"] == ["provider_unconfirmed"]
     assert await tick(pool, site, lambda: False) is None
-    assert (await owner.get("/nexus/v1/governance-audit")).json()["data"][0][
-        "kind"
-    ] == "integration"
+    journal = (await owner.get("/nexus/v1/governance-audit")).json()["data"]
+    assert [x["kind"] for x in journal[:2]] == ["incident", "integration"]
     client = await browser()
     raw, headers = fx.hook()
     import hmac
@@ -996,3 +995,91 @@ async def test_integration_app_worker(tenant_pair, monkeypatch, tmp_path):
             "/hooks/github/" + str(site.binding_id), content=raw, headers=headers
         )
     ).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_integration_app_response(tenant_pair):
+    from datetime import UTC, datetime, timedelta
+    from uuid import UUID
+
+    from nexus.canonical import digest, encode
+    from nexus.integrations import append, pins, tick
+    from nexus.response import collect, escalate_due
+
+    pool, cfg, login, _, _, requests, _, signer, _, fx = tenant_pair
+    site = cfg.realms[0].sites[0]
+    owner = await login("red", "owner-red")
+    other = await login("blue", "owner-blue")
+    await invite(owner, "oncall", "engineer")
+    engineer = await login("red", "oncall")
+    rules = "/nexus/v1/incident-rules"
+    inbox = "/nexus/v1/incidents"
+    settings = {
+        "critical_minutes": 3,
+        "warning_minutes": 12,
+        "provider_critical": True,
+        "version": 0,
+    }
+    assert (await engineer.post(rules, json=settings)).status_code == 403
+    assert (
+        await owner.post(rules, json={**settings, "warning_minutes": 1})
+    ).status_code == 422
+    assert (await owner.post(rules, json=settings)).status_code == 200
+    assert (await owner.post(rules, json=settings)).status_code == 409
+    baseline = list(requests)
+    fx.suspended = "2026-12-30"
+    signal = await tick(pool, site)
+
+    async def queue():
+        return (await engineer.get(inbox)).json()["data"]
+
+    data = await queue()
+    item = data["items"][0]
+    assert item["severity"] == "critical" and item["rule"]["version"] == 1
+    root = inbox + "/" + item["id"]
+    assert (await other.get(root + "/evidence")).status_code == 404
+    assert (await other.get(inbox)).json()["data"]["items"] == []
+    async with scoped(pool, site.scope) as db:
+        key = await append(db, site, "check", signal)
+        await collect(db, site, key, signal, None)
+        await collect(db, site, key, signal, None)
+        for _ in range(2):
+            await escalate_due(db, site, datetime.now(UTC) + timedelta(minutes=4))
+    state = await queue()
+    assert len(state["items"]) == 1
+    updated = state["items"][0]
+    assert updated["count"] == 2 and updated["escalated"] and updated["version"] == 3
+    uid = next(iter(data["engineers"]))
+
+    async def change(version, action, status=200, **kw):
+        res = await engineer.post(
+            root, json={"action": action, "version": version, **kw}
+        )
+        assert res.status_code == status, res.text
+
+    await change(3, "assign", 422, assignee=str(uuid4()))
+    await change(3, "acknowledge", 403)
+    await change(3, "assign", assignee=uid)
+    await change(3, "assign", 409, assignee=uid)
+    await change(4, "acknowledge")
+    await change(5, "resolve", 409)
+    async with scoped(pool, site.scope) as db:
+        clear = {"connection": "verified", "drift": [], "config": pins(site)}
+        key = await append(db, site, "check", clear)
+        await collect(db, site, key, clear, None)
+    await change(6, "resolve")
+    await change(7, "escalate", 409)
+    doc = (await engineer.get(root + "/evidence")).json()["data"]
+    signer.public_key().verify(
+        bytes.fromhex(doc.pop("signature")), encode(doc).encode()
+    )
+    assert digest(doc["record"]) == doc["record_digest"]
+    assert (
+        doc["record"]["authority"] == "shadow_only"
+        and len(doc["record"]["events"]) == 7
+    )
+    async with scoped(pool, site.scope) as db:
+        await collect(db, site, UUID(item["check"]), signal, None)
+        await collect(db, site, await append(db, site, "check", signal), signal, None)
+    assert len((await queue())["items"]) == 2
+    assert requests == baseline

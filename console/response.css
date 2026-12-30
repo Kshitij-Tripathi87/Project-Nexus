@@ -1,0 +1,162 @@
+.ir .gv-grid {
+  grid-template-columns: minmax(0, 1.22fr) minmax(360px, 1fr);
+}
+.ir-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 18px;
+}
+.ir .ir-summary button {
+  border: 0;
+  border-right: 1px solid var(--nx-line-soft);
+  border-radius: 0;
+  justify-content: flex-start;
+  gap: 15px;
+  background: var(--nx-panel);
+  padding: 18px 22px;
+  text-align: left;
+  color: var(--nx-sub);
+  font-size: 12px;
+}
+.ir-summary button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--nx-accent);
+  background: var(--nx-panel-2);
+}
+.ir-summary svg {
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--nx-panel-3);
+  color: var(--nx-accent);
+}
+.ir-summary strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--nx-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ir-summary button:nth-child(2) svg,
+.ir .critical {
+  color: var(--nx-bad);
+}
+.ir-summary button:nth-child(3) svg,
+.ir .escalated,
+.ir .warning {
+  color: var(--nx-warn);
+}
+.ir-summary button:last-child svg,
+.ir .resolved,
+.ir .acknowledged {
+  color: var(--nx-good);
+}
+.ir .gv-block p {
+  line-height: 1.65;
+  color: var(--nx-sub);
+  margin: 10px 0 16px;
+}
+.ir .gv-head {
+  flex-wrap: wrap;
+}
+.ir-history {
+  padding: 5px 18px 15px;
+}
+.ir-history > div,
+.ir-note,
+.ir-assign,
+.ir-setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ir-history > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--nx-line-soft);
+}
+.ir-history svg {
+  color: var(--nx-accent);
+}
+.ir-history span,
+.ir-setting span {
+  flex: 1;
+}
+.ir-history small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.ir-note {
+  font-size: 11px;
+  color: var(--nx-sub);
+  padding: 15px 18px;
+}
+.ir-assign {
+  margin: 17px 0 10px;
+}
+.ir-assign select {
+  min-width: 0;
+  flex: 1;
+}
+.ir-setting {
+  margin: 15px 0;
+}
+.ir-setting input[type="number"] {
+  width: 85px;
+}
+.ir-setting input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.ir .gv-row {
+  flex-wrap: wrap;
+}
+.ir .gv-row span:first-of-type {
+  min-width: 125px;
+}
+.ir .gv-field strong {
+  max-width: 55%;
+}
+@media (max-width: 1050px) {
+  .ir .gv-grid {
+    grid-template-columns: 1fr;
+  }
+  .ir .ir-summary button {
+    padding: 14px 10px;
+    gap: 9px;
+  }
+}
+@media (max-width: 680px) {
+  .ir-summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ir .ir-summary button {
+    border-bottom: 1px solid var(--nx-line-soft);
+  }
+  .ir .gv-field strong {
+    max-width: 48%;
+  }
+  .ir-history > div {
+    font-size: 12px;
+  }
+}
+.ir-count {
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--nx-warn);
+  background: var(--nx-panel-3);
+  padding: 1px 6px;
+}
+.ir-history strong {
+  font-weight: 550;
+  font-size: 13px;
+}
+.ir-history > div > small {
+  font-size: 11px;
+}
+.ir-count {
+  min-width: 18px;
+  text-align: center;
+}
+.nx-collapsed .ir-count {
+  display: none;
+}

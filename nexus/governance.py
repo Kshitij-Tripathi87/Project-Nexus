@@ -486,7 +486,11 @@ def install_governance(
 
     from nexus.delivery import install_delivery
     from nexus.integrations import install as install_integrations
+    from nexus.response import install as install_response
 
+    install_response(
+        api, prefix, config, identity, access, result, Problem, managed, signer
+    )
     install_integrations(api, prefix, config, identity, access, result, Problem)
 
     install_delivery(

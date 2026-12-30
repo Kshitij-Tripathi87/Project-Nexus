@@ -1,3 +1,4 @@
+import Response from "./response";
 import IntegrationHealth from "./integration-health";
 import Delivery from "./delivery";
 import Assurance from "./assurance";
@@ -5,7 +6,7 @@ import Controls from "./controls";
 import Governance from "./governance";
 import React, {useEffect, useMemo, useState} from "react";
 import {
-  Activity, ArrowRight, Bot, ChevronDown, ChevronRight, CircleHelp,
+  Activity, Bell, ArrowRight, Bot, ChevronDown, ChevronRight, CircleHelp,
   FileCheck2, FolderKanban, GitBranch, KeyRound, LayoutDashboard, ListChecks, Menu,
   LogOut, Moon, Network, PackageCheck, PanelLeftClose, PanelLeftOpen, Search,
   Settings2, Shield, ShieldCheck, Sun, Users, Workflow, X,
@@ -16,6 +17,7 @@ const groups = [
     {id:"overview",label:"Command Center",icon:LayoutDashboard},
     {id:"missions",label:"All missions",icon:ListChecks},
     {id:"attention",label:"Needs attention",icon:Activity},
+    {id:"response",label:"Alerts & incidents",icon:Bell},
   ]},
   {label:"AGENT GOVERNANCE",items:[
     {id:"agents",label:"Agent registry",icon:Bot},
@@ -81,6 +83,17 @@ export default function NexusWorkspace({request,busy,children,me,managed,page,on
   const [filter,setFilter]=useState("");
   const [activeIndex,setActiveIndex]=useState(0);
   const [helpOpen,setHelpOpen]=useState(false);
+  const [pending,setPending]=useState(0);
+  useEffect(()=>{
+    if(!managed||!me)return;
+    let active=true,timer;
+    async function update(){
+      try{const r=await request("incident-summary");if(active)setPending(r.data.unacknowledged)}
+      catch{if(active)setPending(0)}
+      finally{if(active)timer=setTimeout(update,15000)}
+    }
+    update();return ()=>{active=false;clearTimeout(timer)};
+  },[page,me?.actor,me?.scope?.environment]);
   const selected=page==="mission-workspace"?"missions":page;
   const org=managed?.organization||"Nexus workspace";
   const scope=me?.scope;
@@ -107,13 +120,13 @@ export default function NexusWorkspace({request,busy,children,me,managed,page,on
     <aside className="nx-sidebar" aria-label="Primary navigation">
       <div className="nx-brand-row"><div className="nx-brand-mark">N</div><div className="nx-brand-copy"><strong>NEXUS</strong><span>ENGINEERING CONTROL PLANE</span></div><button className="nx-icon-button nx-collapse-button" onClick={()=>setCollapsed(v=>!v)} aria-label={collapsed?"Expand sidebar":"Collapse sidebar"}>{collapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}</button></div>
       <button type="button" className="nx-org-switch" onClick={onAccess} aria-label="Organization and access settings"><div className="nx-org-avatar">{org.slice(0,1).toUpperCase()}</div><div><strong>{org}</strong><span>{managed?.role?.replaceAll("_"," ")||me?.role||"Workspace"}</span></div><ChevronDown size={14}/></button>
-      <nav className="nx-nav">{groups.map(group=><div className="nx-nav-group" key={group.label}><button className="nx-nav-group-label" onClick={()=>setOpenGroups(v=>({...v,[group.label]:!v[group.label]}))}>{group.label}<ChevronDown size={12} className={openGroups[group.label]?"":"nx-chevron-closed"}/></button>{(collapsed||openGroups[group.label])&&group.items.map(item=>{const Icon=item.icon;return <button disabled={busy} key={item.id} className={"nx-nav-item "+(selected===item.id?"is-active":"")} title={item.label} onClick={()=>navigate(item.id)}><Icon size={17}/><span>{item.label}</span></button>})}</div>)}</nav>
+      <nav className="nx-nav">{groups.map(group=><div className="nx-nav-group" key={group.label}><button className="nx-nav-group-label" onClick={()=>setOpenGroups(v=>({...v,[group.label]:!v[group.label]}))}>{group.label}<ChevronDown size={12} className={openGroups[group.label]?"":"nx-chevron-closed"}/></button>{(collapsed||openGroups[group.label])&&group.items.map(item=>{const Icon=item.icon;return <button disabled={busy} key={item.id} className={"nx-nav-item "+(selected===item.id?"is-active":"")} title={item.label} onClick={()=>navigate(item.id)}><Icon size={17}/><span>{item.label}</span>{item.id==="response"&&pending>0&&!collapsed&&<strong className="ir-count" aria-hidden="true" title="Awaiting acknowledgment">{pending}</strong>}</button>})}</div>)}</nav>
       <div className="nx-sidebar-bottom"><div className="nx-mode-card"><div className="nx-mode-dot"/><div><strong>{me?.synthetic?"SYNTHETIC PILOT":"SHADOW MODE"}</strong><span>Customer writes disabled</span></div><ShieldCheck size={16}/></div><button className="nx-nav-item" onClick={()=>setHelpOpen(v=>!v)}><CircleHelp size={17}/><span>Help & documentation</span></button><button className="nx-profile" onClick={onAccess}><div className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</div><div><strong>{managed?.role?.replaceAll("_"," ")||me?.role||"Member"}</strong><span>{managed?.actor||me?.actor||"Signed-in user"}</span></div><ChevronDown size={14}/></button></div>
     </aside>
     <main className="nx-main">
       <header className="nx-topbar"><div className="nx-topbar-left"><button className="nx-icon-button nx-mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={18}/></button><div className="nx-breadcrumb"><span>{org}</span><ChevronRight size={13}/><strong>{routeTitle}</strong></div></div><div className="nx-topbar-actions"><button className="nx-search-trigger" onClick={()=>{setFilter("");setActiveIndex(0);setPalette(true)}}><Search size={15}/><span>Search Nexus</span><kbd>⌘ K</kbd></button><button className="nx-icon-button" onClick={()=>setTheme(t=>t==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button className="nx-user-button" onClick={onAccess}><span className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</span><ChevronDown size={13}/></button><button className="nx-icon-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17}/></button></div></header>
       <div className="nx-environment-bar"><span className="nx-env-label"><span className="nx-dot"/>{me?.synthetic?"SYNTHETIC ENVIRONMENT":"READ-ONLY SHADOW"}</span><span>Project <b>{scope?.project?.slice(0,8)||"Not selected"}</b></span><span>Environment <b>{scope?.environment?.slice(0,8)||"Not selected"}</b></span><span className="nx-env-lock"><Shield size={13}/> No customer writes · External inference off</span></div>
-      <section className="nx-content">{page==="health"?<IntegrationHealth {...{request,me,navigate}}/>:["integrations","deployments","projects","graph"].includes(page)?<Delivery key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["approvals","evidence","activity"].includes(page)?<Assurance key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["capabilities","execution-grants","agent-trace"].includes(page)?<Controls key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["agents","agent-runs","policies"].includes(page)?<Governance key={page} {...{request,page,me}} onNavigate={navigate}/>:["overview","missions","attention","shadow-review","mission-workspace"].includes(page)?children:<ModulePage page={page}/>}</section>
+      <section className="nx-content">{page==="response"?<Response {...{request,me,navigate,setPending}}/>:page==="health"?<IntegrationHealth {...{request,me,navigate}}/>:["integrations","deployments","projects","graph"].includes(page)?<Delivery key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["approvals","evidence","activity"].includes(page)?<Assurance key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["capabilities","execution-grants","agent-trace"].includes(page)?<Controls key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["agents","agent-runs","policies"].includes(page)?<Governance key={page} {...{request,page,me}} onNavigate={navigate}/>:["overview","missions","attention","shadow-review","mission-workspace"].includes(page)?children:<ModulePage page={page}/>}</section>
     </main>
     {palette&&<div className="nx-palette-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setPalette(false)}}><section className="nx-command-palette" role="dialog" aria-modal="true" aria-label="Search Nexus"><div className="nx-palette-input"><Search size={18}/><input autoFocus value={filter} onChange={e=>{setFilter(e.target.value);setActiveIndex(0)}} placeholder="Jump to a page or workspace feature"/><kbd>ESC</kbd></div><div className="nx-palette-list">{visibleCommands.map((item,index)=>{const Icon=item.icon;return <button key={item.id} className={index===activeIndex?"is-current":""} onMouseEnter={()=>setActiveIndex(index)} onClick={()=>chooseCommand(item.id)}><Icon size={16}/><span>{item.label}</span><small>{groups.find(g=>g.items.some(x=>x.id===item.id))?.label}</small><ChevronRight size={14}/></button>})}{!visibleCommands.length&&<p>No matching pages.</p>}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd> Browse</span><span><kbd>↵</kbd> Open</span></footer></section></div>}
     {helpOpen&&<div className="nx-help-popover"><strong>Nexus support</strong><p>Mission operations remain governed by server-side identity and policy. Documentation and live support links will be connected here.</p><button onClick={()=>setHelpOpen(false)}>Close</button></div>}
