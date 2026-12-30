@@ -1,0 +1,64 @@
+.p3 .gv-grid {
+  grid-template-columns: minmax(0, 1.12fr) minmax(360px, 1fr);
+}
+.p3 .gv-block button {
+  margin-top: 16px;
+}
+.p3 .gv-block > small {
+  display: block;
+  margin-top: 12px;
+}
+.p3-path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.p3-path li {
+  display: flex;
+  position: relative;
+  gap: 12px;
+  padding: 0 0 22px;
+}
+.p3-path li:last-child {
+  padding: 0;
+}
+.p3-path i {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  width: 32px;
+  flex: none;
+  border-radius: 9px;
+  color: var(--nx-accent);
+  background: var(--nx-accent-bg);
+}
+.p3-path li:not(:last-child):after {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: 4px;
+  left: 16px;
+  border-left: 1px solid var(--nx-line);
+}
+.p3-path strong {
+  font-weight: 550;
+}
+.p3-path small {
+  display: block;
+  margin-top: 3px;
+}
+.p3 .gv-badge.issued {
+  color: var(--nx-good);
+}
+.gv .p3-inline {
+  padding: 0 0 12px;
+  border: 0;
+}
+.gv .p3-inline h2 {
+  margin: 0;
+}
+@media (max-width: 1050px) {
+  .p3 .gv-grid {
+    grid-template-columns: 1fr;
+  }
+}

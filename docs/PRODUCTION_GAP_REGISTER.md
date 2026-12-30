@@ -56,3 +56,15 @@ The current binding is operator configured with local bearer grants. Managed Saa
 ## 2026-12-30 scoped intake boundary
 
 History and create recovery use the operator-provisioned single binding. The preflight read of mapped engine records remains required. Intake before enterprise provisioning, fleet-scale query latency, external identity revocation timing and partner qualification remain open. No customer mutation permission was added.
+
+## P2 observer controls · 2026-12-30
+
+Local shadow only. See [P2 qualification](../integration/P2-qualification.md) for the API scope, environment, restore procedure and remaining gaps. Production remains NO-GO.
+
+## P3 · One-use shadow grants
+
+Local pilot only. See [qualification](../integration/P3-qualification.md). No autonomous execution, business write or release authority. Production remains NO-GO.
+
+## P4 · Shadow review and observer evidence
+
+Local pilot only. [P4 qualification](../integration/P4-qualification.md) records scope, tests and open gates. Production remains NO-GO.

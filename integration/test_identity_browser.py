@@ -58,7 +58,7 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
         @app.get("/fixture/authorize")
         async def authorize(req: Request):
             links = []
-            for sub in ("owner-red", "browser-engineer"):
+            for sub in ("owner-red", "browser-engineer", "browser-reviewer"):
                 link = provider.authorize(str(req.url), sub)
                 links.append(f'<a href="{html.escape(link)}">{sub}</a>')
             return HTMLResponse(" ".join(links))
@@ -83,6 +83,27 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
             )
             try:
                 assert await asyncio.wait_for(child.wait(), 75) == 0
+                from pathlib import Path
+
+                from nexus.assurance import parse, verify
+
+                doc = parse(Path(".engines/p4-record.json").read_text())
+                site = cfg.realms[0].sites[0]
+                Path(".engines/p4-fixture.pub").write_text(
+                    signer.public_key().public_bytes_raw().hex()
+                )
+                assert doc["review"]["decision"] == "agree"
+                assert doc["record"]["grant"]["state"] == "consumed"
+                print(
+                    "Downloaded observation verified",
+                    verify(
+                        doc,
+                        signer.public_key(),
+                        site.scope.tenant,
+                        site.binding_id,
+                        doc["record"]["run"]["id"],
+                    ),
+                )
             finally:
                 if child.returncode is None:
                     child.kill()

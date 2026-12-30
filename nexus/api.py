@@ -364,6 +364,22 @@ def build_api(
         install(api, config, coordinator, identity, result, signer, execution)
         return api
 
+    from nexus.governance import install_governance
+
+    install_governance(
+        api,
+        prefix,
+        config,
+        coordinator,
+        identity,
+        result,
+        Problem,
+        managed,
+        signer,
+        authorized,
+        synthetic,
+    )
+
     @api.get(prefix + "/health/engines")
     async def health(req: Request, g: Grant = identity):
         wf, hr = await asyncio.gather(probe(engines[0], True), probe(engines[1], False))

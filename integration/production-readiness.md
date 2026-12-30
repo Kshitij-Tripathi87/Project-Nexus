@@ -96,3 +96,15 @@ Exit 0 means the receipt is internally consistent with the supplied pins. The si
 ## Next qualification boundary
 
 On a separately approved release host, require exact reviewed source, signed attempt assignment, service identity, artifact allowlist and measured executable and guest digests. Record independent resource, network, cancellation and cleanup evidence across the Workflo ADR-0022 matrix. The upstream boot fixture alone permits a test assignment and cannot satisfy the production signing requirement. Verify the evidence through an independently managed trust root, retain results and obtain independent review before changing execution posture. Until then, keep shadow dispatch as the maximum authority.
+
+## P2 observer controls · 2026-12-30
+
+Local shadow only. See [P2 qualification](../integration/P2-qualification.md) for the API scope, environment, restore procedure and remaining gaps. Production remains NO-GO.
+
+## P3 · One-use shadow grants
+
+Local pilot only. See [qualification](../integration/P3-qualification.md). No autonomous execution, business write or release authority. Production remains NO-GO.
+
+## P4 · Shadow review and observer evidence
+
+Local pilot only. [P4 qualification](../integration/P4-qualification.md) records scope, tests and open gates. Production remains NO-GO.

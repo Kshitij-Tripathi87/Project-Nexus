@@ -1,0 +1,75 @@
+.p4-tabs {
+  margin-bottom: 16px;
+}
+.p4-tabs button[aria-pressed="true"] {
+  background: var(--nx-accent-bg) !important;
+  color: var(--nx-accent) !important;
+}
+.p4 .gv-search select {
+  width: auto;
+  max-width: 44%;
+  min-height: 28px;
+}
+.p4-change {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 12px;
+  background: var(--nx-panel-2);
+  padding: 12px 6px;
+  border-radius: 8px;
+  margin: 15px 0;
+}
+.p4-change div:last-child,
+.p4 .agree,
+.p4 .linked {
+  color: var(--nx-good);
+}
+.p4 .expired,
+.p4 .disagree,
+.p4 .blocked {
+  color: var(--nx-bad);
+}
+.p4-log > div {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--nx-line-soft);
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1.3fr) minmax(0, 1fr) minmax(
+      110px,
+      auto
+    ) 36px;
+  gap: 16px;
+  align-items: center;
+  font-size: 12px;
+}
+.p4-log > div > svg {
+  color: var(--nx-accent);
+}
+.p4-log small {
+  font-size: 10px;
+}
+.p4-log .gv-badge {
+  justify-self: start;
+}
+.p4 .gv-block .gv-actions {
+  flex-wrap: wrap;
+}
+.p4-log button {
+  padding: 7px;
+}
+@media (max-width: 740px) {
+  .p4-log > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .p4-log > div > svg {
+    display: none;
+  }
+  .p4-log > div > div:nth-child(3) {
+    grid-row: 2;
+  }
+  .p4-log button {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
