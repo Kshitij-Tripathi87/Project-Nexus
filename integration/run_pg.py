@@ -17,7 +17,8 @@ CP = ROOT / ".engines/workflo/apps/control-plane"
 
 
 def run():
-    standalone = sys.argv[1:] == ["--nexus"]
+    identity_browser = sys.argv[1:] == ["--identity-browser"]
+    standalone = identity_browser or sys.argv[1:] == ["--nexus"]
     local = ROOT / ".engines" / "pg-bin.txt"
     configured = os.getenv("PG_BIN") or (
         local.read_text().strip() if local.exists() else ""
@@ -191,9 +192,14 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            if standalone:
+            if identity_browser:
+                if os.getenv("CHROME_PATH"):
+                    env["CHROME_PATH"] = os.environ["CHROME_PATH"]
+                cases = ["integration/test_identity_browser.py","-s"]
+            elif standalone:
                 cases = [
                     "integration/test_control_plane.py",
+                    "integration/test_identity.py",
                     "integration/test_demo.py",
                     "integration/test_i4_db.py",
                 ]

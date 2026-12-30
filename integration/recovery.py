@@ -28,6 +28,8 @@ TABLES = (
     "qa_records",
     "demo_customers",
     "demo_receipts",
+    "organizations", "connections", "resources", "users", "directory_groups", "directory_links",
+    "memberships", "invitations", "login_attempts", "sessions", "job_sessions", "identity_audit", "directory_requests",
 )
 
 

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import Demo from "./demo";
+import Identity from "./identity";
 import History, {initialHistory} from "./history";
 
 function recoveryKey(me) {
@@ -297,7 +298,7 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
   );
 }
 
-function Console() {
+function Console({managed,onAccess,onLogout,expired}) {
   const [filters,setFilters] = useState(initialHistory);
   const [refresh,setRefresh] = useState(0);
   const [me, setMe] = useState(null),
@@ -314,6 +315,7 @@ function Console() {
     lock = useRef(false);
   const m = focus?.m;
   function logout() {
+    if (managed) return expired();
     token.current = "";
     history.replaceState(null,"",location.pathname + location.search);
     setFilters(initialHistory());
@@ -336,17 +338,17 @@ function Console() {
       ...options,
       redirect: "error",
       signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
-      headers: { Authorization: "Bearer " + token.current, ...options.headers },
+      headers: { ...(managed ? {"X-Nexus-CSRF":managed.csrf} : {Authorization:"Bearer " + token.current}), ...options.headers },
     });
     if (sessionToken !== token.current || options.signal?.aborted)
       throw new DOMException("Session changed", "AbortError");
-    if (response.status === 401) {
+    if (response.status === 401 || (managed && response.status===403 && path==="me")) {
       logout();
       throw Error("Session expired or invalid. Sign in again.");
     }
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      if (["HISTORY_SCOPE_REVOKED","CONFIG_CHANGED"].includes(body?.error?.code)) {
+      if (["HISTORY_SCOPE_REVOKED","CONFIG_CHANGED","ACCESS_DENIED"].includes(body?.error?.code)) {
         logout();
         throw Error("Access changed. Sign in again.");
       }
@@ -541,6 +543,26 @@ function Console() {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
   }
+  useEffect(() => {
+    if (!managed) return;
+    run(async () => {
+      const session=(await request("me")).data;
+      setMe(session);
+      const storage=recoveryKey(session);
+      const key=sessionStorage.getItem(storage);
+      if (key) {
+        const recovered=await request("missions/intake",{headers:{"Idempotency-Key":key}});
+        if (recovered.data) {
+          await load(recovered.data.mission_id,1);
+          sessionStorage.removeItem(storage);
+        }
+      }
+    });
+  },[managed]);
+  if (!me && managed) return <main className="signin"><section className="panel">
+    {error ? <p role="alert">{error}</p> : <p role="status">Opening workspace...</p>}
+    <button onClick={onAccess}>Team &amp; access</button>
+  </section></main>;
   if (!me)
     return (
       <main className="signin">
@@ -593,7 +615,7 @@ function Console() {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  const write = me.role !== "reader" && me.enabled;
+  const write = (managed ? me.role==="engineer" : me.role !== "reader") && me.enabled;
   const perms = focus?.workflow.permissions;
   return (
     <div className="shell">
@@ -615,6 +637,7 @@ function Console() {
               {names[i]}
             </button>
           ))}
+          {managed && <button disabled={busy} onClick={onAccess}><ShieldCheck/>Team &amp; access</button>}
         </nav>
         <div className="foot">
           <ShieldCheck /> Target writes disabled
@@ -623,15 +646,15 @@ function Console() {
       <main>
         <header className="line">
           <strong>
-            <Layers /> Tenant {short(me.scope.tenant)} / Workspace · {short(me.scope.workspace)}
+            {managed && <span>{managed.organization}</span>}<Layers /> Tenant {short(me.scope.tenant)} / Workspace · {short(me.scope.workspace)}
           </strong>
           <div className="row">
             <span className="badge awaiting_plan">
               {me.synthetic ? "Synthetic pilot" : "Observation & shadow"} · No
               target writes
             </span>
-            <span title={me.actor}>{me.role} / {short(me.actor)}</span>
-            <button disabled={busy} aria-label="Sign out" onClick={logout}>
+            <span title={me.actor}>{managed?.role || me.role} / {short(me.actor)}</span>
+            <button disabled={busy} aria-label="Sign out" onClick={managed ? onLogout : logout}>
               <LogOut />
             </button>
           </div>
@@ -942,4 +965,4 @@ function Console() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<Console />);
+createRoot(document.getElementById("root")).render(<Identity Console={Console} Brand={Brand} />);

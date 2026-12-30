@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -77,7 +77,7 @@ async def connections():
         httpx.AsyncClient(base_url=hr, trust_env=False) as handrail,
     ):
         if not await pool.fetchval("""SELECT current_user='nexus_runtime' AND NOT rolsuper AND NOT rolbypassrls
-             AND to_regclass('nexus.dispatch_grants') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
+             AND to_regclass('nexus.job_sessions') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
             raise ValueError("Restricted migrated database required")
         yield (
             pool,
@@ -98,9 +98,109 @@ def mount_console(app):
         )
 
 
+async def run_managed(mode, port):
+    from nexus.federation import Managed
+    from nexus.identity import Authority, provision
+    from nexus.managed import managed_api
+
+    path = Path(os.environ["NEXUS_MANAGED_CONFIG"])
+    cfg = Managed.model_validate_json(path.read_bytes())
+
+    def current():
+        try:
+            return Managed.model_validate_json(path.read_bytes()) == cfg
+        except (ValueError, OSError):
+            return False
+
+    async with AsyncExitStack() as stack:
+        pool = await stack.enter_async_context(
+            asyncpg.create_pool(
+                os.environ["NEXUS_DSN"], min_size=1, max_size=8, command_timeout=20
+            )
+        )
+        if not await pool.fetchval("""SELECT current_user='nexus_runtime' AND NOT rolsuper AND NOT rolbypassrls
+            AND to_regclass('nexus.sessions') IS NOT NULL FROM pg_roles WHERE rolname=current_user"""):
+            raise ValueError("Restricted migrated database required")
+        clients = {}
+        workers = []
+        tokens = set()
+        for realm in cfg.realms:
+            if mode == "api" and not os.environ[realm.secret_env]:
+                raise ValueError("Missing provider credential")
+            if mode == "api":
+                await provision(pool, realm)
+            for site in realm.sites:
+                prefix = site.engine_prefix
+                wf, hr = (
+                    origin(prefix + k) for k in ("_WORKFLO_ORIGIN", "_HANDRAIL_ORIGIN")
+                )
+                wk, hk = (
+                    os.environ[prefix + k]
+                    for k in ("_WORKFLO_TOKEN", "_HANDRAIL_TOKEN")
+                )
+                if wf == hr or wk == hk or {wk, hk} & tokens or not wk or not hk:
+                    raise ValueError("Distinct engine identities required")
+                tokens.update((wk, hk))
+                engines = (
+                    await stack.enter_async_context(
+                        httpx.AsyncClient(base_url=wf, trust_env=False)
+                    ),
+                    await stack.enter_async_context(
+                        httpx.AsyncClient(base_url=hr, trust_env=False)
+                    ),
+                    wk,
+                    hk,
+                )
+                clients[prefix] = engines
+                workers.append(
+                    Coordinator(
+                        pool,
+                        site.scope,
+                        site.worker_id,
+                        engines,
+                        bound=site.binding_id,
+                        policy=site.policy,
+                        authority=Authority(realm, site, current),
+                    )
+                )
+        if mode == "api":
+            signer = Ed25519PrivateKey.from_private_bytes(
+                bytes.fromhex(os.environ["NEXUS_SIGNING_HEX"])
+            )
+            oidc = await stack.enter_async_context(httpx.AsyncClient(trust_env=False))
+            app = managed_api(pool, cfg, clients, signer, oidc, current)
+            await uvicorn.Server(
+                uvicorn.Config(
+                    app,
+                    host="127.0.0.1",
+                    port=port,
+                    access_log=False,
+                    proxy_headers=False,
+                )
+            ).serve()
+            return
+        while current():
+            for job in workers:
+                try:
+                    await job.run_once()
+                except Conflict:
+                    pass
+            if mode == "once":
+                return
+            await asyncio.sleep(1)
+        raise ValueError("Restart after configuration change")
+
+
 async def run(mode, port):
+    if "NEXUS_MANAGED_CONFIG" in os.environ:
+        if "NEXUS_CONFIG" in os.environ:
+            raise ValueError("Select one identity mode")
+        return await run_managed(mode, port)
     async with connections() as (pool, engines):
+        from nexus.identity import require_legacy
+
         cfg = load()
+        await require_legacy(pool, cfg.scope)
         if mode == "api":
             signer = Ed25519PrivateKey.from_private_bytes(
                 bytes.fromhex(os.environ["NEXUS_SIGNING_HEX"])
@@ -127,6 +227,7 @@ async def run(mode, port):
             return
         while True:
             cfg = load()
+            await require_legacy(pool, cfg.scope)
             if cfg.enabled:
                 try:
                     await worker(pool, cfg, engines, load).run_once()

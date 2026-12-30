@@ -1,0 +1,483 @@
+"""Disposable two-realm security qualification. No vendor or customer connections."""
+
+import json
+import os
+import time
+from contextlib import AsyncExitStack
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+import asyncpg
+import httpx
+import jwt
+import pytest
+import pytest_asyncio
+from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+
+from nexus.control import Coordinator, Scope
+from nexus.federation import Managed, Realm, Site, challenge, hashed
+from nexus.identity import Authority, provision, scoped
+from nexus.managed import managed_api
+from nexus.observe import Binding
+
+ORIGIN = "https://console.test"
+MISSIONS = "/nexus/v1/missions"
+
+
+class Provider:
+    def __init__(self):
+        self.codes = {}
+        self.rotate()
+
+    def rotate(self):
+        self.kid = str(uuid4())
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def authorize(self, url, subject, fault=""):
+        params = parse_qs(urlsplit(url).query)
+        code = str(uuid4())
+        self.codes[code] = (params, subject, fault)
+        return (
+            params["redirect_uri"][0] + "?state=" + params["state"][0] + "&code=" + code
+        )
+
+    def reply(self, req):
+        if req.url.path == "/keys":
+            jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key()))
+            return httpx.Response(200, json={"keys": [dict(jwk, kid=self.kid)]})
+        assert req.url.path == "/token"
+        form = parse_qs(req.content.decode())
+        params, subject, fault = self.codes.pop(form["code"][0])
+        assert form["redirect_uri"] == params["redirect_uri"]
+        assert challenge(form["code_verifier"][0]) == params["code_challenge"][0]
+        assert params["code_challenge_method"] == ["S256"]
+        now = int(time.time())
+        claims = {
+            "iss": "https://id.test",
+            "sub": subject,
+            "aud": params["client_id"][0],
+            "nonce": params["nonce"][0],
+            "iat": now,
+            "exp": now + 1800,
+            "auth_time": now,
+            "acr": "high",
+            "amr": ["mfa"],
+            "email": "same@example.invalid",
+        }
+        if fault in ("iss", "nonce", "aud"):
+            claims[fault] = "wrong"
+        if fault == "expired":
+            claims["exp"] = now - 60
+        if fault == "old":
+            claims["auth_time"] = now - 301
+        token = jwt.encode(
+            claims,
+            rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            if fault == "signature"
+            else self.key,
+            algorithm="RS256",
+            headers={"kid": self.kid},
+        )
+        return httpx.Response(
+            200, json={"id_token": "bad" if fault == "malformed" else token}
+        )
+
+
+def native(refs, requests):
+    def reply(req):
+        requests.append(req.method)
+        assert req.method == "GET"
+        if req.url.host == "wf":
+            return httpx.Response(
+                200,
+                json={
+                    "id": str(refs.mission),
+                    "run_id": str(refs.run),
+                    "mission_type": "admission_consistency_v1",
+                    "status": "completed",
+                    "evidence": {"digest": None},
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "proposal": {
+                    "id": str(refs.proposal),
+                    "tenant_id": str(refs.tenant),
+                    "environment_id": str(refs.environment),
+                    "mode": "shadow",
+                    "status": "PROPOSED",
+                    "revision": 1,
+                    "action_name": "customer.set_support_tier",
+                    "action_version": 1,
+                    "preview_digest": None,
+                    "reconciliation_required": False,
+                }
+            },
+        )
+
+    return httpx.MockTransport(reply)
+
+
+@pytest_asyncio.fixture
+async def tenant_pair(monkeypatch):
+    if "NEXUS_TEST_DSN" not in os.environ:
+        pytest.skip("Use integration/run_pg.py --nexus")
+    async with AsyncExitStack() as stack:
+        pool = await stack.enter_async_context(
+            asyncpg.create_pool(os.environ["NEXUS_TEST_DSN"], min_size=1, max_size=1)
+        )
+        provider = Provider()
+        client = await stack.enter_async_context(
+            httpx.AsyncClient(transport=httpx.MockTransport(provider.reply))
+        )
+        clients = {}
+        realms = []
+        requests = []
+        for slug in ("red", "blue"):
+            key = "NEXUS_" + slug.upper()
+            monkeypatch.setenv(key, "local-test")
+            scope = Scope(*(uuid4() for _ in range(4)))
+            refs = Binding(**{k: uuid4() for k in Binding.model_fields})
+            engines = tuple(
+                [
+                    await stack.enter_async_context(
+                        httpx.AsyncClient(
+                            base_url="https://" + host, transport=native(refs, requests)
+                        )
+                    )
+                    for host in ("wf", "hr")
+                ]
+                + ["wf", "hr"]
+            )
+            clients[key] = engines
+            worker = uuid4()
+            binding = await Coordinator(pool, scope, worker, engines).register(refs)
+            site = Site(
+                scope=scope,
+                binding_id=binding,
+                worker_id=worker,
+                engine_prefix=key,
+                workspace_name="Operations",
+                project_name="Identical",
+                environment_name="Stage",
+                signing_id="fixture",
+            )
+            r = Realm(
+                slug=slug,
+                tenant=scope.tenant,
+                name=slug,
+                issuer="https://id.test",
+                authorization_endpoint="https://id.test/authorize",
+                token_endpoint="https://id.test/token",
+                jwks_uri="https://id.test/keys",
+                client_id=slug,
+                secret_env=key,
+                owner_subject="owner-" + slug,
+                mfa_acr="high",
+                scim_hash=hashed(slug * 16),
+                sites=(site,),
+            )
+            realms.append(r)
+            await provision(pool, r)
+            await provision(pool, r)
+        config = Managed(origin=ORIGIN, realms=realms)
+        signer = ed25519.Ed25519PrivateKey.generate()
+        app = managed_api(pool, config, clients, signer, client, console=False)
+
+        async def browser():
+            return await stack.enter_async_context(
+                httpx.AsyncClient(
+                    base_url=ORIGIN, transport=httpx.ASGITransport(app=app)
+                )
+            )
+
+        async def login(slug, sub, fault="", expected=303):
+            c = await browser()
+            res = await c.get("/identity/login/" + slug)
+            link = provider.authorize(res.headers["location"], sub, fault)
+            result = await c.get(link)
+            assert result.status_code == expected, result.text
+            if expected == 303:
+                assert (
+                    "HttpOnly" in result.headers["set-cookie"]
+                    and "Secure" in result.headers["set-cookie"]
+                )
+                state = (await c.get("/identity/session")).json()
+                c.headers.update({"Origin": ORIGIN, "X-Nexus-CSRF": state["csrf"]})
+            return c
+
+        yield pool, config, login, browser, provider, requests, clients, signer, client
+
+
+async def invite(owner, subject, role):
+    state = (await owner.get("/identity/session")).json()
+    res = await owner.post(
+        "/identity/invitations",
+        json={"environment": state["environment"], "role": role, "subject": subject},
+    )
+    assert res.status_code == 201, res.text
+
+
+async def create(c, scope, key=None):
+    return await c.post(
+        MISSIONS,
+        json={
+            "workspace_id": str(scope.workspace),
+            "project_id": str(scope.project),
+            "environment_id": str(scope.environment),
+            "intent": "Identical incident",
+        },
+        headers={"Idempotency-Key": key or str(uuid4())},
+    )
+
+
+@pytest.mark.asyncio
+async def test_oidc_negatives(tenant_pair):
+    pool, cfg, login, browser, provider, *_ = tenant_pair
+    c = await browser()
+    start = await c.get("/identity/login/red")
+    callback = provider.authorize(start.headers["location"], "owner-red")
+    assert (await c.get(callback.replace("state=", "state=bad"))).status_code == 400
+    assert (await (await browser()).get(callback)).status_code == 400
+    assert (await c.get(callback)).status_code == 303
+    assert (await c.get(callback)).status_code == 400
+    for fault in ("nonce", "iss", "aud", "expired", "malformed", "signature"):
+        await login("red", "owner-red", fault, 401)
+    await login("blue", "owner-red", expected=403)
+    old = await login("red", "owner-red", "old")
+    assert (await old.get("/identity/team")).status_code == 403
+    provider.rotate()
+    owner = await login("red", "owner-red")
+    assert (await owner.get("/identity/team")).status_code == 200
+    assert (
+        await owner.post("/identity/logout", headers={"x-nexus-csrf": "forged"})
+    ).status_code == 403
+    assert (await owner.post("/identity/logout")).status_code == 200
+    assert (await owner.get("/identity/session")).status_code == 401
+    async with scoped(pool, cfg.realms[0]) as db:
+        await db.execute(
+            "UPDATE nexus.sessions SET revoked=clock_timestamp() WHERE revoked IS NULL"
+        )
+    assert (await old.get(MISSIONS)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_two_realms(tenant_pair):
+    pool, cfg, login, _browser, _provider, requests, *_ = tenant_pair
+    from nexus.identity import require_legacy
+
+    a, b = cfg.realms
+    with pytest.raises(ValueError, match="Managed tenant"):
+        await require_legacy(pool, a.sites[0].scope)
+    owner = await login("red", "owner-red")
+    second = await login("blue", "owner-blue")
+    await invite(owner, "developer", "engineer")
+    await invite(second, "developer", "reader")
+    engineer = await login("red", "developer")
+    reader = await login("blue", "developer")
+    reader.headers.update(
+        {"X-Tenant": str(a.tenant), "X-Role": "owner", "X-Actor": "owner-red"}
+    )
+    assert (await reader.get("/identity/team")).status_code == 403
+    assert (await create(reader, b.sites[0].scope)).status_code == 403
+    assert (await create(engineer, b.sites[0].scope)).status_code == 404
+    for _ in range(2):
+        res = await create(engineer, a.sites[0].scope)
+        assert res.status_code == 202, res.text
+    mid = res.json()["data"]["mission_id"]
+    assert (await engineer.get(MISSIONS + "/" + mid + "/export")).status_code == 200
+    for suffix in ("", "/events", "/export", "/workflow"):
+        assert (await reader.get(MISSIONS + "/" + mid + suffix)).status_code == 404
+    params = {"order": "created_desc", "q": "Identical", "limit": 1}
+    first = (await engineer.get(MISSIONS, params=params)).json()
+    assert first["meta"]["total"] == 2
+    assert (await reader.get(MISSIONS, params=params)).json()["meta"]["total"] == 0
+    params["cursor"] = first["meta"]["next_cursor"]
+    assert (await reader.get(MISSIONS, params=params)).status_code == 422
+    foreign = str(a.sites[0].scope.environment)
+    assert (
+        await reader.post("/identity/select", json={"environment": foreign})
+    ).status_code == 403
+    member = (await engineer.get("/identity/session")).json()["actor"]
+    update = {"environment": foreign, "role": "reviewer", "active": True}
+    assert (
+        await owner.put("/identity/members/" + member, json=update)
+    ).status_code == 200
+    assert (await engineer.get(MISSIONS)).status_code == 401
+    reviewer = await login("red", "developer")
+    body = {
+        "plan_version": 1,
+        "plan_digest": res.json()["data"]["plan_digest"],
+        "acceptance_reason": "inspect",
+    }
+    assert (
+        await reviewer.post(
+            MISSIONS + "/" + mid + "/plan/accept",
+            json=body,
+            headers={"Idempotency-Key": "self-review", "If-Match": '"1"'},
+        )
+    ).status_code == 403
+    assert (
+        await owner.put("/identity/members/" + member, json=dict(update, active=False))
+    ).status_code == 200
+    assert (await reviewer.get(MISSIONS + "/" + mid + "/export")).status_code == 401
+    assert (await owner.get("/identity/audit")).status_code == 200
+    assert member not in (await second.get("/identity/audit")).text
+    assert await pool.fetchval("SELECT count(*) FROM nexus.sessions") == 0
+    assert set(requests) == {"GET"}
+
+
+@pytest.mark.asyncio
+async def test_directory_and_worker(tenant_pair):
+    pool, cfg, login, browser, _provider, requests, clients, *_ = tenant_pair
+    r = cfg.realms[0]
+    site = r.sites[0]
+    service = await browser()
+    service.headers.update(
+        {"Authorization": "Bearer " + "red" * 16, "Idempotency-Key": "scim-create"}
+    )
+    assert (await service.get(MISSIONS)).status_code in (401, 403)
+    user = {"externalId": "approver", "userName": "first"}
+    path = "/scim/v2/Users"
+    result = await service.post(path, json=user)
+    assert result.status_code == 201, result.text
+    uid = result.json()["id"]
+    assert (await service.post(path, json=user)).json() == result.json()
+    assert (await service.post(path, json=dict(user, active=False))).status_code == 409
+
+    async def change(method, url, body):
+        res = await service.request(
+            method, url, json=body, headers={"Idempotency-Key": str(uuid4())}
+        )
+        assert res.status_code < 300, res.text
+        return res.json()
+
+    assert (await change("PUT", path + "/" + uid, dict(user, userName="second")))[
+        "userName"
+    ] == "second"
+    group = await change(
+        "POST",
+        "/scim/v2/Groups",
+        {"externalId": "ops", "displayName": "Review", "members": [{"value": uid}]},
+    )
+    owner = await login("red", "owner-red")
+    res = await owner.put(
+        "/identity/members/" + uid,
+        json={
+            "environment": str(site.scope.environment),
+            "role": "reviewer",
+            "active": True,
+            "required_group": group["id"],
+        },
+    )
+    assert res.status_code == 200, res.text
+    reviewer = await login("red", "approver")
+    await change(
+        "PATCH",
+        "/scim/v2/Groups/" + group["id"],
+        {
+            "Operations": [
+                {"op": "remove", "path": "members", "value": [{"value": uid}]}
+            ]
+        },
+    )
+    assert (await reviewer.get(MISSIONS)).status_code == 401
+    await login("red", "approver", expected=403)
+    await change(
+        "PATCH",
+        "/scim/v2/Groups/" + group["id"],
+        {"Operations": [{"op": "add", "path": "members", "value": [{"value": uid}]}]},
+    )
+    reviewer = await login("red", "approver")
+    await invite(owner, "engineer", "engineer")
+    engineer = await login("red", "engineer")
+    created = (await create(engineer, site.scope)).json()["data"]
+    mid = created["mission_id"]
+    decision = await reviewer.post(
+        MISSIONS + "/" + mid + "/plan/accept",
+        json={
+            "plan_version": 1,
+            "plan_digest": created["plan_digest"],
+            "acceptance_reason": "read only",
+        },
+        headers={"Idempotency-Key": "independent-review", "If-Match": '"1"'},
+    )
+    assert decision.status_code == 202, decision.text
+    await change(
+        "PATCH",
+        path + "/" + uid,
+        {"Operations": [{"op": "replace", "path": "active", "value": False}]},
+    )
+    assert (await reviewer.get(MISSIONS)).status_code == 401
+    await login("red", "approver", expected=403)
+    worker = Coordinator(
+        pool,
+        site.scope,
+        site.worker_id,
+        clients[site.engine_prefix],
+        bound=site.binding_id,
+        authority=Authority(r, site, lambda: True),
+    )
+    before = len(requests)
+    assert await worker.run_once() is None
+    assert len(requests) == before
+    assert (await engineer.get(MISSIONS + "/" + mid)).json()["data"][
+        "state"
+    ] == "needs_review"
+    assert uid in (await owner.get("/identity/audit")).text
+    assert (
+        await service.delete(
+            "/scim/v2/Groups/" + group["id"],
+            headers={"Idempotency-Key": "delete-group"},
+        )
+    ).status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_admin_boundaries(tenant_pair):
+    _, cfg, login, *_ = tenant_pair
+    owner = await login("red", "owner-red")
+    scope = cfg.realms[0].sites[0].scope
+    for role in ("org_admin", "platform_admin", "agent_operator", "auditor"):
+        await invite(owner, role, role)
+        user = await login("red", role)
+        assert (await create(user, scope)).status_code == 403
+        assert (await user.get("/identity/team")).status_code == (
+            200 if role == "org_admin" else 403
+        )
+        assert (await user.get("/identity/audit")).status_code == (
+            200 if role in ("org_admin", "auditor") else 403
+        )
+        assert (
+            await user.post(
+                "/identity/resources", json={"kind": "workspace", "name": role}
+            )
+        ).status_code == (201 if role in ("org_admin", "platform_admin") else 403)
+        assert (
+            await user.post(
+                "/identity/invitations",
+                json={
+                    "subject": "escalation",
+                    "role": "reviewer",
+                    "environment": str(scope.environment),
+                },
+            )
+        ).status_code == 403
+    state = (await owner.get("/identity/session")).json()
+    assert (
+        await owner.post(
+            "/identity/select",
+            json={"environment": state["environment"]},
+            headers={"Origin": "https://other.invalid"},
+        )
+    ).status_code == 403
+    assert (
+        await owner.post("/identity/select", json={"environment": state["environment"]})
+    ).status_code == 200
+    assert (await owner.get(MISSIONS)).status_code == 403
+    rotated = (await owner.get("/identity/session")).json()
+    assert rotated["csrf"] != state["csrf"]
+    assert (
+        await owner.get(MISSIONS, headers={"X-Nexus-CSRF": rotated["csrf"]})
+    ).status_code == 200

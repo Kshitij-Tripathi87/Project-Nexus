@@ -1,5 +1,9 @@
 # Production gap register
 
+## Managed tenancy update
+
+PARTIAL. [NX-ID-06](../integration/identity-qualification.md) adds locally tested organization provisioning, directory and session controls. Historical single-binding assessments below describe the legacy deployment. Live provider compatibility, revocation latency, operational recovery, independent security review and production access remain blocked.
+
 BUG-101 has a persistent fixture mode and a separate disposable engine mode. Workflo executes the fixed regression through its development worker. Handrail Edge applies only to the pilot harness's temporary SQLite rows. Real executor isolation, independent QA, deployment proof, independent human identity, durable cross-engine restart and customer target qualification remain open. The test reviewer and development signature confer no production authority. Gate B and customer writes remain blocked.
 
 Decision basis is the [frozen pilot](PILOT_PRESERVATION_REGISTER.md), [architecture decisions 01–10](06_IMPLEMENTATION_ROADMAP.md), [pilot plan](PILOT_12_DAY_EXECUTION_PLAN.md) and Workflo ADR-0022. Test names refer to integration/ unless prefixed WF for the pinned Workflo tree. A local check covers only the behavior it exercised. Status is for production qualification.
