@@ -452,3 +452,14 @@ dialog::backdrop {
   .historyTools .search { flex-basis: 100%; }
   .historyFoot button { padding-inline: 6px; font-size: 12px; }
 }
+
+.loginPanel { width: min(440px,94vw); padding: 30px; }
+.loginPanel h1, .access h1 { margin: 18px 0; }
+.access article { max-width: 1024px; overflow-wrap: anywhere; }
+.access .panel { margin: 16px 0; }
+.access form { display:flex; align-items:end; flex-wrap:wrap; gap:14px; margin: 14px 0; }
+.access form label { margin:0; flex:1; min-width:min(200px,100%); }
+.access input[type=checkbox] { width:20px; }
+.access form label.row { display:flex; }
+.access details { margin-top:12px; }
+.access .row a { margin-top:10px; color:var(--blue); }

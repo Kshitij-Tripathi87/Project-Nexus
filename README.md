@@ -1,5 +1,7 @@
 # Project Nexus
 
+[Managed organization setup and qualification](integration/identity-qualification.md) covers the optional managed console. Live provider qualification and production access remain blocked.
+
 ## Run BUG-101 with Workflo and Handrail
 
 After [preparing the pinned integration engines](integration/README.md), run `npm run demo:engines` in an interactive Windows terminal. Choose a temporary reviewer token when prompted, open the printed loopback URL and sign in. Review and accept the plan within the five-minute reviewer window. Press Enter in the terminal to end this disposable session. Export evidence before stopping. The terminal prints the session verification key in hexadecimal.

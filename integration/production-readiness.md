@@ -1,5 +1,9 @@
 # Pilot-to-production assessment
 
+## Identity foundation / 2026-12-30
+
+[Qualification, commands, hashes and remaining gates](identity-qualification.md). Local provider and tenant isolation tests passed. Live SSO, MFA, SCIM, independent review, deployment and customer access remain blocked.
+
 ## Scoped history PR qualification / 2026-12-30
 
 Based on main 83e1d24565d5fa47466e45797dcf94d246c93cc781497bfdb1e3263d9f389b42. This branch excludes the independent local synthetic recovery work, including its reserved migration 007. Migrations 008 and 009 depend only on the existing mission and event tables. Apply the available scripts in filename order.

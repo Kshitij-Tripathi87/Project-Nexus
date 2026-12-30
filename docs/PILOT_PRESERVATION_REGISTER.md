@@ -1,5 +1,9 @@
 # Pilot preservation register
 
+## Managed identity increment
+
+[Local regression evidence](../integration/identity-qualification.md) covers the original All missions and read-only shadow paths alongside an optional managed console. Keep the disposable demo separate. Drain legacy processes before enrolling a tenant. No customer writes or external inference.
+
 ## Frozen references
 
 Repository [Project Nexus](https://github.com/Kshitij-Tripathi87/Project-Nexus), branch `feat/mission-console-evidence`. The working tree was clean at intake. No branch reset or historical checkout was performed.

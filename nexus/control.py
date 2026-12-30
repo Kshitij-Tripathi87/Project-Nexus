@@ -83,7 +83,9 @@ class Coordinator:
         policy=None,
         allowed=None,
         bound=None,
+        authority=None,
     ):
+        self.authority = authority
         self.db, self.policy, self.allowed, self.bound = db, policy, allowed, bound
         self.pool, self.scope, self.actor = pool, scope, actor
         self.engines = (
@@ -574,6 +576,14 @@ class Coordinator:
             shadow = plan.get("profile") == "shadow.v1"
             if (
                 b["revoked_at"]
+                or (self.authority and not await self.authority.job(db, row["id"]))
+                or (
+                    not self.authority
+                    and await db.fetchval(
+                        "SELECT true FROM nexus.job_sessions WHERE mission=$1",
+                        row["id"],
+                    )
+                )
                 or row["attempts"] >= 3
                 or row["dispatching"]
                 or (
@@ -648,7 +658,7 @@ class Coordinator:
                WHERE g.mission=$1 AND e.kind='plan_accepted' AND p.expires_at>clock_timestamp()""",
             mid,
         )
-        if not row or not self.allowed:
+        if not row or not (self.allowed or self.authority):
             raise Rejected("No current grant")
         grant = json.loads(row["document"])
         plan = json.loads(row["body"])
@@ -658,7 +668,11 @@ class Coordinator:
             or plan.get("dispatch_profile") != digest(dispatch_profile())
             or acceptance.get("digest") != row["digest"]
             or acceptance.get("grant_digest") != digest(grant)
-            or not self.allowed(grant, row["actor"], mid, row["digest"])
+            or not (
+                await self.authority.job(db, mid, grant, row["actor"], row["digest"])
+                if self.authority
+                else self.allowed(grant, row["actor"], mid, row["digest"])
+            )
         ):
             raise Rejected("Execution disabled")
         if await db.fetchval(
@@ -717,7 +731,19 @@ class Coordinator:
                     lambda stage, prev: self.checkpoint(mid, lease, stage, prev),
                 )
             else:
-                result = await observe(refs, *self.engines)
+
+                async def recheck(_=None):
+                    async with self.transaction() as db:
+                        if not await self.authority.job(db, mid):
+                            raise Rejected("Review session revoked")
+
+                if self.authority:
+                    await recheck()
+                result = await observe(
+                    refs,
+                    *self.engines,
+                    before_proposal=recheck if self.authority else None,
+                )
         except Rejected:
             result = None
             permanent = True
@@ -730,6 +756,9 @@ class Coordinator:
             b = await self.binding(db, m["binding"], True)
             if b["revoked_at"]:
                 result = None
+            if self.authority and result and not await self.authority.job(db, mid):
+                result = None
+                permanent = True
             if shadow and result:
                 try:
                     await self.check_authority(db, mid, None)

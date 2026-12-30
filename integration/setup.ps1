@@ -27,7 +27,7 @@ try {
         git -C $folder apply --reverse --check $patch
     }
     if (-not (Test-Path .venv/Scripts/python.exe)) { uv venv .venv --python 3.12 }
-    uv pip install --python .venv/Scripts/python.exe -c integration/constraints.txt `
+    uv pip install --python .venv/Scripts/python.exe -c integration/constraints.txt PyJWT `
         -e .engines/workflo/packages/workflo-schema -e .engines/workflo/packages/workflo-utils `
         -e .engines/workflo/worker -e .engines/workflo/packages/probe-engine `
         -e .engines/workflo/workflo-ai-integration -e .engines/workflo/apps/worker-engine `

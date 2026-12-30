@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Nexus mission API",
-    "version": "1"
+    "version": "1",
+    "description": "Select either managed sessions or legacy bearer grants at startup. Only managed deployments serve /identity and /scim. Internal events require legacy mode. Managed mutations outside SCIM require the exact configured Origin."
   },
   "paths": {
     "/nexus/v1/me": {
@@ -22,6 +23,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ]
       }
@@ -43,6 +48,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ]
       }
@@ -54,6 +63,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -105,6 +118,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -207,6 +224,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -250,6 +271,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -293,6 +318,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -336,6 +365,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -379,6 +412,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -446,6 +483,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -519,6 +560,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -592,6 +637,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -665,6 +714,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -738,6 +791,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
           }
         ],
         "parameters": [
@@ -838,6 +895,852 @@
             }
           }
         }
+      }
+    },
+    "/identity/providers": {
+      "get": {
+        "summary": "Providers",
+        "operationId": "providers_identity_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity/login/{slug}": {
+      "get": {
+        "summary": "Login",
+        "operationId": "login_identity_login__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Step"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity/callback/{slug}": {
+      "get": {
+        "summary": "Callback",
+        "operationId": "callback_identity_callback__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "State"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity/session": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_identity_session_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": []
+          }
+        ]
+      }
+    },
+    "/identity/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_identity_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/select": {
+      "post": {
+        "summary": "Select",
+        "operationId": "select_identity_select_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/organization": {
+      "post": {
+        "summary": "Setup",
+        "operationId": "setup_identity_organization_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/resources": {
+      "post": {
+        "summary": "Resource",
+        "operationId": "resource_identity_resources_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Resource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/team": {
+      "get": {
+        "summary": "Team",
+        "operationId": "team_identity_team_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": []
+          }
+        ]
+      }
+    },
+    "/identity/invitations": {
+      "post": {
+        "summary": "Invite",
+        "operationId": "invite_identity_invitations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/invitations/{uid}": {
+      "delete": {
+        "summary": "Withdraw",
+        "operationId": "withdraw_identity_invitations__uid__delete",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/members/{uid}": {
+      "put": {
+        "summary": "Assign",
+        "operationId": "assign_identity_members__uid__put",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/identity/audit": {
+      "get": {
+        "summary": "Events",
+        "operationId": "events_identity_audit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexusSession": []
+          }
+        ]
+      }
+    },
+    "/scim/v2/Users": {
+      "post": {
+        "summary": "Create User",
+        "operationId": "create_user_scim_v2_Users_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{8,96}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/User"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
+      }
+    },
+    "/scim/v2/Groups": {
+      "post": {
+        "summary": "Create Group",
+        "operationId": "create_group_scim_v2_Groups_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{8,96}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Group"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
+      }
+    },
+    "/scim/v2/{kind}/{uid}": {
+      "get": {
+        "summary": "Get Record",
+        "operationId": "get_record_scim_v2__kind___uid__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "Users",
+                "Groups"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Replace",
+        "operationId": "replace_scim_v2__kind___uid__put",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "Users",
+                "Groups"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{8,96}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/User"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Modify",
+        "operationId": "modify_scim_v2__kind___uid__patch",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "Users",
+                "Groups"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{8,96}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Deactivate",
+        "operationId": "deactivate_scim_v2__kind___uid__delete",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "Users",
+                "Groups"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{8,96}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DirectoryBearer": []
+          }
+        ]
       }
     }
   },
@@ -1213,10 +2116,379 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Assignment": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Environment"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "org_admin",
+              "platform_admin",
+              "engineer",
+              "reviewer",
+              "auditor",
+              "reader",
+              "agent_operator"
+            ],
+            "title": "Role"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "required_group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Group"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "environment",
+          "role",
+          "active"
+        ],
+        "title": "Assignment"
+      },
+      "Group": {
+        "properties": {
+          "schemas": {
+            "prefixItems": [
+              {
+                "type": "string",
+                "const": "urn:ietf:params:scim:schemas:core:2.0:Group"
+              }
+            ],
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Schemas",
+            "default": [
+              "urn:ietf:params:scim:schemas:core:2.0:Group"
+            ]
+          },
+          "externalId": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Externalid"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Displayname"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Members"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "externalId",
+          "displayName"
+        ],
+        "title": "Group"
+      },
+      "Invitation": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Environment"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Subject"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "org_admin",
+              "platform_admin",
+              "engineer",
+              "reviewer",
+              "auditor",
+              "reader",
+              "agent_operator"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "environment",
+          "subject",
+          "role"
+        ],
+        "title": "Invitation"
+      },
+      "Member": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "Member"
+      },
+      "Operation": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove",
+              "replace",
+              "Add",
+              "Remove",
+              "Replace"
+            ],
+            "title": "Op"
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "active",
+              "members",
+              "displayName",
+              "userName"
+            ],
+            "title": "Path"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f]+$"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Member"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "path",
+          "value"
+        ],
+        "title": "Operation"
+      },
+      "Patch": {
+        "properties": {
+          "schemas": {
+            "prefixItems": [
+              {
+                "type": "string",
+                "const": "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+              }
+            ],
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Schemas",
+            "default": [
+              "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+            ]
+          },
+          "Operations": {
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Operations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "Operations"
+        ],
+        "title": "Patch"
+      },
+      "Rename": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 96,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Rename"
+      },
+      "Resource": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 96,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "workspace",
+              "project",
+              "environment"
+            ],
+            "title": "Kind"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "Resource"
+      },
+      "Selection": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Environment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "environment"
+        ],
+        "title": "Selection"
+      },
+      "User": {
+        "properties": {
+          "schemas": {
+            "prefixItems": [
+              {
+                "type": "string",
+                "const": "urn:ietf:params:scim:schemas:core:2.0:User"
+              }
+            ],
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Schemas",
+            "default": [
+              "urn:ietf:params:scim:schemas:core:2.0:User"
+            ]
+          },
+          "externalId": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Externalid"
+          },
+          "userName": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "title": "Username"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "externalId",
+          "userName"
+        ],
+        "title": "User"
       }
     },
     "securitySchemes": {
       "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "NexusSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-nexus"
+      },
+      "NexusCSRF": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Nexus-CSRF"
+      },
+      "DirectoryBearer": {
         "type": "http",
         "scheme": "bearer"
       }

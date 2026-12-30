@@ -213,6 +213,7 @@ def build_api(
     synthetic=False,
     demo=False,
     execution=None,
+    managed=None,
 ):
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
     auth = HTTPBearer(auto_error=False)
@@ -237,7 +238,11 @@ def build_api(
 
     bearer = Depends(auth)
 
-    def principal(credential: HTTPAuthorizationCredentials | None = bearer):
+    def principal(
+        req: Request, credential: HTTPAuthorizationCredentials | None = bearer
+    ):
+        if managed:
+            return req.state.grant
         grant = (
             config.grants.get(sha256(credential.credentials.encode()).hexdigest())
             if credential
@@ -444,6 +449,18 @@ def build_api(
             await db.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", hashed
             )
+            if managed:
+                from nexus.identity import mission_access
+
+                slot = g.session_slot
+                if (
+                    not managed.current()
+                    or await mission_access(db, managed.realm, config, slot, True)
+                    != g.grant
+                ):
+                    raise Problem(401, "SESSION_REVOKED")
+                if (op in ("accept", "shadow-review")) != (g.role == "reviewer"):
+                    raise Problem(403, "ROLE_DENIED")
             saved = await db.fetchrow(
                 "SELECT * FROM nexus.idempotency WHERE scope_hash=$1", hashed
             )
@@ -476,9 +493,28 @@ def build_api(
                 if op == "accept" and body.plan_version != version:
                     raise Conflict("Incorrect revision")
 
+                if (
+                    managed
+                    and op == "accept"
+                    and await db.fetchval(
+                        """SELECT true FROM nexus.events WHERE mission=$1 AND actor=$2 AND
+                       kind IN ('plan_proposed','mission_replanned')""",
+                        mid,
+                        g.actor,
+                    )
+                ):
+                    raise Problem(403, "INDEPENDENT_REVIEW_REQUIRED")
+
                 def issue_grant():
                     try:
-                        return issue(config, g, mid, body.plan_digest, signer, now())
+                        grant_config = (
+                            config.model_copy(update={"grants": {slot: g}})
+                            if managed
+                            else config
+                        )
+                        return issue(
+                            grant_config, g, mid, body.plan_digest, signer, now()
+                        )
                     except ValueError:
                         raise Problem(403, "DISPATCH_DENIED") from None
 
@@ -498,6 +534,13 @@ def build_api(
                         investigation=body.report() if op == "investigation" else None,
                         issue_grant=issue_grant,
                     )
+            if managed and op == "accept":
+                await db.execute(
+                    "INSERT INTO nexus.job_sessions VALUES($1,$2,$3)",
+                    s.tenant,
+                    mid,
+                    slot,
+                )
             data = project(await tx.detail(mid))
             await db.execute(
                 "INSERT INTO nexus.idempotency VALUES($1,$2,$3,$4,$5)",
@@ -603,6 +646,14 @@ def build_api(
         data = workflow(m, g)
         if not config.enabled or m["revoked"]:
             data["permissions"]["can_accept_plan"] = False
+        if managed and g.role == "reviewer":
+            data["permissions"]["can_request_cancel"] = False
+            if any(
+                e["actor"] == g.actor
+                and e["kind"] in ("plan_proposed", "mission_replanned")
+                for e in m["events"]
+            ):
+                data["permissions"]["can_accept_plan"] = False
         return result(req, data)
 
     @api.get(prefix + "/missions/{mid}/events")

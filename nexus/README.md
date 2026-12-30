@@ -1,5 +1,7 @@
 # Durable observation workflow
 
+For managed sessions, enrollment, directory service credentials and rollback see [managed identity](../integration/identity-qualification.md). Both runtime modes require migration 010. Run `python -m nexus.contracts --check` to verify the API and configuration schemas.
+
 Nexus supports two bounded workflows. `observe.v1` reads previously mapped engine records. `shadow.v1` requests a new Workflo admission inspection on the mapped run, checks the commit and development evidence, then submits a staging-only Handrail shadow proposal. These workflows cannot authorize target writes. Plan acceptance belongs to Nexus. Approval, application and undo belong to Handrail.
 
 See the [OpenAPI document](openapi.json), [deployment schema](deployment.schema.json), [signed event implementation](events.py) and [P1 validation record](../integration/P1-validation.md). The separate prototype UI remains disconnected.

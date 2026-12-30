@@ -1,0 +1,92 @@
+"""Local HTTPS browser test with an isolated OIDC issuer double."""
+
+import asyncio
+import html
+import socket
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import uvicorn
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+
+from integration.test_identity import tenant_pair  # noqa: F401
+from nexus.managed import managed_api
+
+
+@pytest.mark.asyncio
+async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
+    pool, cfg, _, _, provider, _, clients, signer, client = tenant_pair
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(minutes=15))
+        .sign(key, hashes.SHA256())
+    )
+    private = tmp_path / "local.pem"
+    public = tmp_path / "cert.pem"
+    private.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    public.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = "https://127.0.0.1:" + str(sock.getsockname()[1])
+        realms = tuple(
+            r.model_copy(
+                update={"authorization_endpoint": origin + "/fixture/authorize"}
+            )
+            for r in cfg.realms
+        )
+        cfg = cfg.model_copy(update={"origin": origin, "realms": realms})
+        app = FastAPI()
+
+        @app.get("/fixture/authorize")
+        async def authorize(req: Request):
+            links = []
+            for sub in ("owner-red", "browser-engineer"):
+                link = provider.authorize(str(req.url), sub)
+                links.append(f'<a href="{html.escape(link)}">{sub}</a>')
+            return HTMLResponse(" ".join(links))
+
+        app.mount("/", managed_api(pool, cfg, clients, signer, client))
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                access_log=False,
+                log_level="error",
+                ssl_keyfile=str(private),
+                ssl_certfile=str(public),
+            )
+        )
+        run = asyncio.create_task(server.serve(sockets=[sock]))
+        try:
+            async with asyncio.timeout(10):
+                while not server.started:
+                    await asyncio.sleep(0.05)
+            child = await asyncio.create_subprocess_exec(
+                "node", "integration/identity.mjs", origin
+            )
+            try:
+                assert await asyncio.wait_for(child.wait(), 75) == 0
+            finally:
+                if child.returncode is None:
+                    child.kill()
+                    await child.wait()
+        finally:
+            server.should_exit = True
+            await asyncio.wait_for(run, 10)

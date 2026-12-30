@@ -1,5 +1,84 @@
 {
   "$defs": {
+    "Deployment": {
+      "additionalProperties": false,
+      "properties": {
+        "binding_id": {
+          "format": "uuid",
+          "title": "Binding Id",
+          "type": "string"
+        },
+        "dispatch_public_hex": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Public Hex"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "grants": {
+          "patternProperties": {
+            "^[a-f0-9]{64}$": {
+              "$ref": "#/$defs/Grant"
+            }
+          },
+          "title": "Grants",
+          "type": "object"
+        },
+        "peers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Peer"
+          },
+          "title": "Peers",
+          "type": "array"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShadowPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "signing_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Signing Id",
+          "type": "string"
+        },
+        "worker_id": {
+          "format": "uuid",
+          "title": "Worker Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "binding_id",
+        "worker_id",
+        "grants",
+        "signing_id"
+      ],
+      "title": "Deployment",
+      "type": "object"
+    },
     "Grant": {
       "additionalProperties": false,
       "properties": {
@@ -13,6 +92,11 @@
           "title": "Audience",
           "type": "string"
         },
+        "expires": {
+          "format": "date-time",
+          "title": "Expires",
+          "type": "string"
+        },
         "role": {
           "enum": [
             "reader",
@@ -20,11 +104,6 @@
             "reviewer"
           ],
           "title": "Role",
-          "type": "string"
-        },
-        "expires": {
-          "format": "date-time",
-          "title": "Expires",
           "type": "string"
         },
         "step_up_until": {
@@ -48,6 +127,30 @@
         "expires"
       ],
       "title": "Grant",
+      "type": "object"
+    },
+    "Managed": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "realms": {
+          "items": {
+            "$ref": "#/$defs/Realm"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Realms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "origin",
+        "realms"
+      ],
+      "title": "Managed",
       "type": "object"
     },
     "Peer": {
@@ -81,9 +184,111 @@
       "title": "Peer",
       "type": "object"
     },
+    "Realm": {
+      "additionalProperties": false,
+      "properties": {
+        "authorization_endpoint": {
+          "title": "Authorization Endpoint",
+          "type": "string"
+        },
+        "client_id": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "issuer": {
+          "title": "Issuer",
+          "type": "string"
+        },
+        "jwks_uri": {
+          "title": "Jwks Uri",
+          "type": "string"
+        },
+        "mfa_acr": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Mfa Acr",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "owner_subject": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Owner Subject",
+          "type": "string"
+        },
+        "scim_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Scim Hash",
+          "type": "string"
+        },
+        "secret_env": {
+          "pattern": "^NEXUS_[A-Z0-9_]{1,80}$",
+          "title": "Secret Env",
+          "type": "string"
+        },
+        "sites": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Site"
+          },
+          "title": "Sites",
+          "type": "array"
+        },
+        "slug": {
+          "pattern": "^[a-z0-9-]{1,48}$",
+          "title": "Slug",
+          "type": "string"
+        },
+        "tenant": {
+          "format": "uuid",
+          "title": "Tenant",
+          "type": "string"
+        },
+        "token_endpoint": {
+          "title": "Token Endpoint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "tenant",
+        "name",
+        "issuer",
+        "authorization_endpoint",
+        "token_endpoint",
+        "jwks_uri",
+        "client_id",
+        "secret_env",
+        "scim_hash",
+        "owner_subject",
+        "mfa_acr"
+      ],
+      "title": "Realm",
+      "type": "object"
+    },
     "Scope": {
       "additionalProperties": false,
       "properties": {
+        "environment": {
+          "format": "uuid",
+          "title": "Environment",
+          "type": "string"
+        },
+        "project": {
+          "format": "uuid",
+          "title": "Project",
+          "type": "string"
+        },
         "tenant": {
           "format": "uuid",
           "title": "Tenant",
@@ -92,16 +297,6 @@
         "workspace": {
           "format": "uuid",
           "title": "Workspace",
-          "type": "string"
-        },
-        "project": {
-          "format": "uuid",
-          "title": "Project",
-          "type": "string"
-        },
-        "environment": {
-          "format": "uuid",
-          "title": "Environment",
           "type": "string"
         }
       },
@@ -117,11 +312,6 @@
     "ShadowPolicy": {
       "additionalProperties": false,
       "properties": {
-        "source_commit": {
-          "pattern": "^[0-9a-f]{40}$",
-          "title": "Source Commit",
-          "type": "string"
-        },
         "customer_id": {
           "pattern": "^cus_[a-zA-Z0-9_-]{1,64}$",
           "title": "Customer Id",
@@ -130,6 +320,11 @@
         "environment": {
           "const": "staging",
           "title": "Environment",
+          "type": "string"
+        },
+        "source_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Source Commit",
           "type": "string"
         },
         "support_tier": {
@@ -146,83 +341,111 @@
       ],
       "title": "ShadowPolicy",
       "type": "object"
-    }
-  },
-  "additionalProperties": false,
-  "properties": {
-    "scope": {
-      "$ref": "#/$defs/Scope"
     },
-    "binding_id": {
-      "format": "uuid",
-      "title": "Binding Id",
-      "type": "string"
-    },
-    "worker_id": {
-      "format": "uuid",
-      "title": "Worker Id",
-      "type": "string"
-    },
-    "grants": {
-      "patternProperties": {
-        "^[a-f0-9]{64}$": {
-          "$ref": "#/$defs/Grant"
-        }
-      },
-      "title": "Grants",
-      "type": "object"
-    },
-    "signing_id": {
-      "maxLength": 80,
-      "minLength": 1,
-      "title": "Signing Id",
-      "type": "string"
-    },
-    "dispatch_public_hex": {
-      "anyOf": [
-        {
-          "pattern": "^[a-f0-9]{64}$",
+    "Site": {
+      "additionalProperties": false,
+      "properties": {
+        "binding_id": {
+          "format": "uuid",
+          "title": "Binding Id",
           "type": "string"
         },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Dispatch Public Hex"
-    },
-    "policy": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ShadowPolicy"
+        "dispatch_public_hex": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Public Hex"
         },
-        {
-          "type": "null"
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "engine_prefix": {
+          "pattern": "^NEXUS_[A-Z0-9_]{1,80}$",
+          "title": "Engine Prefix",
+          "type": "string"
+        },
+        "environment_name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Environment Name",
+          "type": "string"
+        },
+        "grants": {
+          "additionalProperties": true,
+          "maxProperties": 0,
+          "title": "Grants",
+          "type": "object"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShadowPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "project_name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Project Name",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "signing_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Signing Id",
+          "type": "string"
+        },
+        "worker_id": {
+          "format": "uuid",
+          "title": "Worker Id",
+          "type": "string"
+        },
+        "workspace_name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Workspace Name",
+          "type": "string"
         }
-      ],
-      "default": null
-    },
-    "enabled": {
-      "default": true,
-      "title": "Enabled",
-      "type": "boolean"
-    },
-    "peers": {
-      "default": [],
-      "items": {
-        "$ref": "#/$defs/Peer"
       },
-      "title": "Peers",
-      "type": "array"
+      "required": [
+        "scope",
+        "binding_id",
+        "worker_id",
+        "signing_id",
+        "workspace_name",
+        "project_name",
+        "environment_name",
+        "engine_prefix"
+      ],
+      "title": "Site",
+      "type": "object"
     }
   },
-  "required": [
-    "scope",
-    "binding_id",
-    "worker_id",
-    "grants",
-    "signing_id"
-  ],
-  "title": "Deployment",
-  "type": "object"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Deployment"
+    },
+    {
+      "$ref": "#/$defs/Managed"
+    }
+  ]
 }
