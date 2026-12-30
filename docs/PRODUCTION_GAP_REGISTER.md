@@ -1,5 +1,17 @@
 # Production gap register
 
+## P7 incident response · 2026-12-30
+
+PARTIAL. [Qualification and rollback](../integration/P7-qualification.md). The incident workflow uses synthetic provider evidence. Real customer routing, independent review, worker availability, retention and production keys remain unqualified.
+
+## P6 integration health · 2026-12-30
+
+PARTIAL. [Scope, rollback and qualification](../integration/P6-qualification.md). Local signed webhook, worker and drift checks use simulated GitHub App and deployment responses. Real App consent, public webhook ingress, trusted runtime evidence and production review remain blocked.
+
+## P5 delivery assurance · 2026-12-30
+
+NO-GO. [Pilot evidence and remaining trust gates](../integration/P5-qualification.md). Public GitHub reads exercised. Artifact matching used disposable signers. No customer runtime or independent production signers qualified. Shadow authority only.
+
 ## Managed tenancy update
 
 PARTIAL. [NX-ID-06](../integration/identity-qualification.md) adds locally tested organization provisioning, directory and session controls. Historical single-binding assessments below describe the legacy deployment. Live provider compatibility, revocation latency, operational recovery, independent security review and production access remain blocked.
@@ -56,3 +68,15 @@ The current binding is operator configured with local bearer grants. Managed Saa
 ## 2026-12-30 scoped intake boundary
 
 History and create recovery use the operator-provisioned single binding. The preflight read of mapped engine records remains required. Intake before enterprise provisioning, fleet-scale query latency, external identity revocation timing and partner qualification remain open. No customer mutation permission was added.
+
+## P2 observer controls · 2026-12-30
+
+Local shadow only. See [P2 qualification](../integration/P2-qualification.md) for the API scope, environment, restore procedure and remaining gaps. Production remains NO-GO.
+
+## P3 · One-use shadow grants
+
+Local pilot only. See [qualification](../integration/P3-qualification.md). No autonomous execution, business write or release authority. Production remains NO-GO.
+
+## P4 · Shadow review and observer evidence
+
+Local pilot only. [P4 qualification](../integration/P4-qualification.md) records scope, tests and open gates. Production remains NO-GO.

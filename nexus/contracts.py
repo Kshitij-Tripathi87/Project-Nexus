@@ -15,7 +15,13 @@ from nexus.runtime import Deployment
 
 def contracts():
     api = build_api(
-        None, SimpleNamespace(scope=None, policy=None), (), None, {}
+        None,
+        SimpleNamespace(
+            scope=SimpleNamespace(tenant=None), binding_id=None, policy=None
+        ),
+        (),
+        None,
+        {},
     ).openapi()
     managed = managed_api(
         None, SimpleNamespace(realms=[]), {}, None, None, console=False
@@ -34,6 +40,11 @@ def contracts():
             "NexusSession": {"type": "apiKey", "in": "cookie", "name": COOKIE},
             "NexusCSRF": {"type": "apiKey", "in": "header", "name": "X-Nexus-CSRF"},
             "DirectoryBearer": {"type": "http", "scheme": "bearer"},
+            "GitHubSignature": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Hub-Signature-256",
+            },
         }
     )
     api["paths"].update(managed["paths"])
@@ -42,6 +53,8 @@ def contracts():
             security = {"NexusSession": [], "NexusCSRF": []}
             if path.startswith("/nexus/"):
                 operation["security"].append(security)
+            elif path.startswith("/hooks/"):
+                operation["security"] = [{"GitHubSignature": []}]
             elif path.startswith("/scim/"):
                 operation["security"] = [{"DirectoryBearer": []}]
             elif path.startswith("/identity/") and not path.startswith(

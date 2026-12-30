@@ -100,7 +100,9 @@ async def exercise_browser(app, worker, tokens, key, scope):
                 return
             child = await asyncio.create_subprocess_exec(
                 "node",
-                "integration/browser.mjs",
+                "integration/review.mjs"
+                if os.getenv("NEXUS_BROWSER") == "review"
+                else "integration/browser.mjs",
                 cwd=ROOT,
                 stdin=asyncio.subprocess.PIPE,
             )
@@ -112,6 +114,7 @@ async def exercise_browser(app, worker, tokens, key, scope):
                                 "url": url,
                                 "reviewer": tokens["reviewer"],
                                 "reader": tokens["reader"],
+                                "engineer": tokens["engineer"],
                             }
                         ).encode()
                     ),
@@ -122,6 +125,8 @@ async def exercise_browser(app, worker, tokens, key, scope):
                 if child.returncode is None:
                     child.kill()
                     await child.wait()
+            if os.getenv("NEXUS_BROWSER") == "review":
+                return
             from nexus.audit import parse, verify
 
             doc = parse(

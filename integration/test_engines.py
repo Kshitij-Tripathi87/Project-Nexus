@@ -37,7 +37,8 @@ async def test_real_engine_observation(workspace, monkeypatch, tmp_path):  # noq
     mission = created.json()
     child = await asyncio.create_subprocess_exec(
         "node",
-        ".engines/handrail/tests/node_modules/tsx/dist/cli.mjs",
+        "--import",
+        "./.engines/handrail/tests/node_modules/tsx/dist/loader.mjs",
         "integration/shadow.mts",
         cwd=ROOT,
         stdin=subprocess.PIPE,

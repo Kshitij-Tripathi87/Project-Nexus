@@ -1,5 +1,11 @@
 # Project Nexus
 
+[P7 incident response](integration/P7-qualification.md) · In-app alerts, assignment, acknowledgment deadlines, evidence capture and human closure. Shadow only.
+
+[P6 integration health and operator setup](integration/P6-qualification.md) · Managed GitHub App, signed webhook intake and independent refresh worker. Shadow only.
+
+[P5 delivery evidence walkthrough and test procedure](integration/P5-qualification.md) · Shadow pilot only. This review branch includes [P2 governance](integration/P2-qualification.md), [P3 capabilities](integration/P3-qualification.md) and [P4 review](integration/P4-qualification.md).
+
 [Managed organization setup and qualification](integration/identity-qualification.md) covers the optional managed console. Live provider qualification and production access remain blocked.
 
 ## Run BUG-101 with Workflo and Handrail

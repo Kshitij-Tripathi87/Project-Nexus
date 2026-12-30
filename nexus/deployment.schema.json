@@ -26,6 +26,17 @@
           "title": "Enabled",
           "type": "boolean"
         },
+        "github": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitHubSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "grants": {
           "patternProperties": {
             "^[a-f0-9]{64}$": {
@@ -77,6 +88,123 @@
         "signing_id"
       ],
       "title": "Deployment",
+      "type": "object"
+    },
+    "GitHubApp": {
+      "additionalProperties": false,
+      "properties": {
+        "app_id": {
+          "exclusiveMinimum": 0,
+          "title": "App Id",
+          "type": "integer"
+        },
+        "environment": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Environment",
+          "type": "string"
+        },
+        "installation_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Installation Id"
+        },
+        "interval": {
+          "default": 300,
+          "maximum": 3600,
+          "minimum": 60,
+          "title": "Interval",
+          "type": "integer"
+        },
+        "slug": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,79}$",
+          "title": "Slug",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_id",
+        "slug",
+        "environment"
+      ],
+      "title": "GitHubApp",
+      "type": "object"
+    },
+    "GitHubSource": {
+      "additionalProperties": false,
+      "properties": {
+        "builder": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Builder"
+        },
+        "observer": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "repository_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Repository Id",
+          "type": "integer"
+        },
+        "token_env": {
+          "anyOf": [
+            {
+              "pattern": "^NEXUS_GITHUB_[A-Z0-9_]{1,60}_TOKEN$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Env"
+        },
+        "workflow_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Workflow Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "repository_id",
+        "workflow_id"
+      ],
+      "title": "GitHubSource",
       "type": "object"
     },
     "Grant": {
@@ -379,6 +507,28 @@
           "pattern": "^[^\\x00-\\x1f]+$",
           "title": "Environment Name",
           "type": "string"
+        },
+        "github": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitHubSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "github_app": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitHubApp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "grants": {
           "additionalProperties": true,

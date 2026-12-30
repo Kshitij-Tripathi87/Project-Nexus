@@ -131,4 +131,7 @@ async def test_disposable_control_plane():
         ) as hr,
     ):
         await exercise_api(refs, (wf, hr, "wf", "hr"), set_revision=set_revision)
-    assert len(inspections) == len(proposals) == 3
+    if os.getenv("NEXUS_BROWSER") == "review":
+        assert len(inspections) == len(proposals) == 2
+    else:
+        assert len(inspections) == len(proposals) == 3

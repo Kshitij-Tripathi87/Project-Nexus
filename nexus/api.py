@@ -17,6 +17,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from nexus.audit import export, investigations, shadow_review
 from nexus.control import Conflict, Coordinator, Scope, digest, encode
+from nexus.delivery import GitHubSource
 from nexus.dispatch import issue, projection
 from nexus.engines import ShadowPolicy, probe
 from nexus.events import Envelope, InvalidEvent, feed, ingest
@@ -37,6 +38,7 @@ class Grant(Strict):
 
 
 class Config(Strict):
+    github: GitHubSource | None = None
     scope: Scope
     binding_id: UUID
     worker_id: UUID
@@ -363,6 +365,22 @@ def build_api(
             raise ValueError("Fixtures require isolated demo configuration")
         install(api, config, coordinator, identity, result, signer, execution)
         return api
+
+    from nexus.governance import install_governance
+
+    install_governance(
+        api,
+        prefix,
+        config,
+        coordinator,
+        identity,
+        result,
+        Problem,
+        managed,
+        signer,
+        authorized,
+        synthetic,
+    )
 
     @api.get(prefix + "/health/engines")
     async def health(req: Request, g: Grant = identity):
