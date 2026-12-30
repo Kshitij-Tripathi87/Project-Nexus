@@ -565,13 +565,16 @@ function Console({managed,onAccess,onLogout,expired}) {
       setMe(session);
       const storage=recoveryKey(session);
       const key=sessionStorage.getItem(storage);
+      let restored = false;
       if (key) {
         const recovered=await request("missions/intake",{headers:{"Idempotency-Key":key}});
         if (recovered.data) {
           await load(recovered.data.mission_id,1);
           sessionStorage.removeItem(storage);
+          restored = true;
         }
       }
+      if (!restored) await load(undefined,0);
     });
   },[managed]);
   if (!me && managed) return <main className="signin"><section className="panel">
@@ -593,13 +596,16 @@ function Console({managed,onAccess,onLogout,expired}) {
               if (!session.demo) {
                 const storage = recoveryKey(session);
                 const key = sessionStorage.getItem(storage);
+                let restored = false;
                 if (key) {
                   const recovered = await request("missions/intake",{headers:{"Idempotency-Key":key}});
                   if (recovered.data) {
                     await load(recovered.data.mission_id,1);
                     sessionStorage.removeItem(storage);
+                    restored = true;
                   }
                 }
+                if (!restored) await load(undefined,0);
               }
             });
           }}
