@@ -152,3 +152,23 @@
 @media(max-width:900px){.nx-app,.nx-collapsed{display:block}.nx-sidebar{position:fixed;left:0;top:0;width:260px;height:100dvh;transform:translateX(-105%);transition:transform .18s ease}.nx-mobile-open .nx-sidebar{transform:translateX(0)}.nx-mobile-scrim{display:none;position:fixed;inset:0;background:#0009;z-index:25}.nx-mobile-open .nx-mobile-scrim{display:block}.nx-collapse-button{display:none}.nx-mobile-menu{display:grid}.nx-topbar{padding:0 15px}.nx-environment-bar{padding-inline:16px;gap:10px}.nx-content{padding:19px 14px 30px}.nx-app .split{grid-template-columns:minmax(0,1fr)}.nx-app .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nx-module-grid{grid-template-columns:1fr}.nx-module-card{min-height:0}.nx-module-number{margin-bottom:12px}.nx-not-connected{align-items:flex-start;flex-wrap:wrap}}
 @media(max-width:560px){.nx-topbar{height:53px;gap:8px}.nx-breadcrumb>span,.nx-breadcrumb>svg{display:none}.nx-search-trigger{width:34px;justify-content:center;padding:0}.nx-search-trigger span,.nx-search-trigger kbd{display:none}.nx-topbar-actions{gap:2px}.nx-user-button{display:none}.nx-environment-bar{font-size:9px}.nx-env-lock{width:100%;margin-left:0}.nx-content{padding:16px 10px 24px}.nx-app h1{font-size:21px}.nx-app .grid{grid-template-columns:1fr}.nx-page-heading{flex-direction:column}.nx-module-foot{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.nx-app *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.nx-app dialog{background:var(--nx-panel);color:var(--nx-ink);border:1px solid var(--nx-line);border-radius:12px;box-shadow:0 24px 80px #0009}
+.nx-app dialog::backdrop{background:#03060bcc}
+.nx-app dialog label{color:var(--nx-sub)}
+.nx-app dialog h2{color:var(--nx-ink)}
+.signin{background:#111214!important;color:#f1f2f4}
+.signin>.panel,.signin form.panel{background:#181a1d;border:1px solid #303238;color:#f1f2f4}
+.signin h1,.signin h2{color:#f1f2f4}
+.signin p,.signin label{color:#b2b5bc}
+.signin input,.signin select{background:#111214;border:1px solid #303238;color:#f1f2f4}
+.signin button{background:#1e2024;border:1px solid #303238;color:#f1f2f4}
+.signin button.primary{background:#91b9ff;border-color:#91b9ff;color:#101822}
+.access{background:#111214;color:#f1f2f4}
+.access aside,.access header{background:#181a1d;border-color:#303238;color:#f1f2f4}
+.access .panel{background:#181a1d;border:1px solid #303238;color:#f1f2f4;box-shadow:none}
+.access h1,.access h2,.access h3,.access strong,.access summary{color:#f1f2f4}
+.access p,.access label,.access small{color:#b2b5bc}
+.access input,.access select{background:#111214;border:1px solid #303238;color:#f1f2f4}
+.access button{background:#1e2024;border:1px solid #303238;color:#f1f2f4}
+.access button.primary{background:#91b9ff;color:#101822}

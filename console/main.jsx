@@ -456,6 +456,7 @@ function Console({managed,onAccess,onLogout,expired}) {
       open(undefined, target);
     } else {
       setFocus(null);
+      setAction("");
       setWorkspacePage(page);
     }
   }
