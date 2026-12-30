@@ -19,7 +19,7 @@ from nexus.managed import managed_api
 
 @pytest.mark.asyncio
 async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
-    pool, cfg, _, _, provider, _, clients, signer, client = tenant_pair
+    pool, cfg, _, _, provider, _, clients, signer, client, fixture = tenant_pair
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
     now = datetime.now(UTC)
@@ -54,6 +54,45 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
         )
         cfg = cfg.model_copy(update={"origin": origin, "realms": realms})
         app = FastAPI()
+        import json
+        import os
+        import time
+
+        from nexus.canonical import sign
+        from nexus.identity import scoped
+
+        live = os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1"
+        if not live:
+
+            @app.get("/fixture/p5")
+            async def fixture_proof():
+                async with scoped(pool, cfg.realms[0]) as db:
+                    evidence = json.loads(
+                        await db.fetchval(
+                            "SELECT body FROM nexus.delivery ORDER BY observed_at LIMIT 1"
+                        )
+                    )
+
+                def make(role, letter):
+                    runtime = role == "runtime"
+                    fields = {
+                        "subject": role,
+                        "digest": "sha256:" + letter * 64,
+                        "timestamp": int(time.time()),
+                        "deployment": "stage-42" if runtime else None,
+                        "healthy": True if runtime else None,
+                    }
+                    signed = sign(
+                        {**evidence["context"], **fields},
+                        fixture.observer if runtime else fixture.builder,
+                    )
+                    return {**fields, "signature": signed["signature"]}
+
+                return {
+                    "build": make("build", "a"),
+                    "runtime": make("runtime", "a"),
+                    "wrong": make("runtime", "b"),
+                }
 
         @app.get("/fixture/authorize")
         async def authorize(req: Request):
@@ -89,6 +128,20 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
 
                 doc = parse(Path(".engines/p4-record.json").read_text())
                 site = cfg.realms[0].sites[0]
+                from nexus.canonical import encode
+
+                suffix = "live" if live else "fixture"
+                graph = parse(Path(".engines/p5-" + suffix + ".json").read_text())
+                signer.public_key().verify(
+                    bytes.fromhex(graph.pop("signature")), encode(graph).encode()
+                )
+                assert graph["record"]["finding"] == (
+                    "build_missing" if live else "matched"
+                )
+                assert graph["record"]["authority"] == "shadow_only"
+                Path(".engines/p5-" + suffix + ".pub").write_text(
+                    signer.public_key().public_bytes_raw().hex()
+                )
                 Path(".engines/p4-fixture.pub").write_text(
                     signer.public_key().public_bytes_raw().hex()
                 )

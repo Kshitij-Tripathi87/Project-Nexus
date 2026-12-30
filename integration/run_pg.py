@@ -198,6 +198,14 @@ def run():
                 env["NEXUS_BROWSER"] = "review"
                 cases = ["integration/test_control_plane.py", "-s"]
             elif identity_browser:
+                if os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1":
+                    for name in (
+                        "NEXUS_TEST_PUBLIC_GITHUB",
+                        "NEXUS_GITHUB_PROXY",
+                        "SSL_CERT_FILE",
+                    ):
+                        if name in os.environ:
+                            env[name] = os.environ[name]
                 if os.getenv("CHROME_PATH"):
                     env["CHROME_PATH"] = os.environ["CHROME_PATH"]
                 cases = ["integration/test_identity_browser.py", "-s"]

@@ -1018,6 +1018,170 @@
         ]
       }
     },
+    "/nexus/v1/environments": {
+      "get": {
+        "summary": "Registry",
+        "operationId": "registry_nexus_v1_environments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/deployments": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_nexus_v1_deployments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/missions/{mid}/delivery": {
+      "post": {
+        "summary": "Refresh",
+        "operationId": "refresh_nexus_v1_missions__mid__delivery_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inspection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/missions/{mid}/incident-graph": {
+      "get": {
+        "summary": "Graph",
+        "operationId": "graph_nexus_v1_missions__mid__incident_graph_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nexus/v1/health/engines": {
       "get": {
         "summary": "Health",
@@ -3006,6 +3170,68 @@
         "type": "object",
         "title": "Input"
       },
+      "Inspection": {
+        "properties": {
+          "source_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Source Sha"
+          },
+          "run_id": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Run Id"
+          },
+          "pull_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pull Number"
+          },
+          "mission_version": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Mission Version"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_sha",
+          "run_id",
+          "mission_version"
+        ],
+        "title": "Inspection"
+      },
       "Investigation": {
         "properties": {
           "repository": {
@@ -3150,6 +3376,66 @@
           "capability"
         ],
         "title": "Probe"
+      },
+      "Proof": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "enum": [
+              "build",
+              "runtime"
+            ],
+            "title": "Subject"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Digest"
+          },
+          "timestamp": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Timestamp"
+          },
+          "deployment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_.:-]{1,96}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment"
+          },
+          "healthy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Healthy"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{128}$",
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "digest",
+          "timestamp",
+          "signature"
+        ],
+        "title": "Proof"
       },
       "Reason": {
         "properties": {

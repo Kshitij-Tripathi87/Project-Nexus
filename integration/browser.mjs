@@ -269,6 +269,10 @@ try {
   await page.locator(".p4 .gv-row").filter({hasText:"workflo.read"}).click()
   await page.getByText("completed",{exact:true}).waitFor()
   await page.screenshot({path:".engines/p4-workflo.png",fullPage:true})
+  await page.locator(".p4").getByRole("button",{name:"Incident graph"}).click();
+  await page.locator(".dl-node").getByText("PROPOSED",{exact:true}).waitFor();
+  await page.locator(".dl-node").getByText("completed",{exact:true}).waitFor();
+  await page.screenshot({path:".engines/p5-engines.png",fullPage:true});
   assert.deepEqual(errors, []);
   console.log(
     "Chromium roles, shadow observation, export, mobile, 11-row paging, retry, lost response, reload and scope-loss checks passed",

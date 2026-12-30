@@ -1,5 +1,9 @@
 # Production gap register
 
+## P5 delivery assurance · 2026-12-30
+
+NO-GO. [Pilot evidence and remaining trust gates](../integration/P5-qualification.md). Public GitHub reads exercised. Artifact matching used disposable signers. No customer runtime or independent production signers qualified. Shadow authority only.
+
 ## Managed tenancy update
 
 PARTIAL. [NX-ID-06](../integration/identity-qualification.md) adds locally tested organization provisioning, directory and session controls. Historical single-binding assessments below describe the legacy deployment. Live provider compatibility, revocation latency, operational recovery, independent security review and production access remain blocked.

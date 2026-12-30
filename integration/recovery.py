@@ -13,6 +13,7 @@ TABLES = (
     "governance",
     "trace_reviews",
     "missions",
+    "delivery",
     "plans",
     "events",
     "outbox",

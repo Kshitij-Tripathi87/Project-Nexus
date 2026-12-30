@@ -1,5 +1,9 @@
 # Pilot-to-production assessment
 
+## P5 delivery assurance · 2026-12-30
+
+NO-GO. [Pilot evidence and remaining trust gates](../integration/P5-qualification.md). Public GitHub reads exercised. Artifact matching used disposable signers. No customer runtime or independent production signers qualified. Shadow authority only.
+
 ## Identity foundation / 2026-12-30
 
 [Qualification, commands, hashes and remaining gates](identity-qualification.md). Local provider and tenant isolation tests passed. Live SSO, MFA, SCIM, independent review, deployment and customer access remain blocked.

@@ -112,6 +112,7 @@ function Evidence({ item, navigate }) {
         {r.plan_digest && <Field label="Plan digest">{r.plan_digest}</Field>}
         <Field label="Record digest">{item.record_digest}</Field>
         <div className="gv-actions">
+          {g && <button onClick={()=>navigate("graph",r.mission_id)}>Incident graph <ArrowRight size={14}/></button>}
           <button onClick={() => navigate("agent-trace", r.id)}>
             Agent trace <ArrowRight size={14} />
           </button>

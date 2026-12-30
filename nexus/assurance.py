@@ -236,6 +236,7 @@ def install(
                 """SELECT * FROM (
               SELECT recorded_at AS at,actor,kind,id,revision,coalesce(body->>'status',body->>'state') AS outcome,
                coalesce(body->>'capability',body->>'name') AS subject FROM nexus.governance WHERE tenant=$1 AND binding=$2
+              UNION ALL SELECT observed_at,actor,'delivery',id,mission_version,body->>'finding',body->>'repository' FROM nexus.delivery WHERE tenant=$1 AND binding=$2
               UNION ALL SELECT issued_at,actor,'grant',id,1,'issued',body->>'capability'
                 FROM nexus.read_grants WHERE tenant=$1 AND binding=$2
               UNION ALL SELECT closed_at,actor,'grant',id,2,outcome,body->>'capability'

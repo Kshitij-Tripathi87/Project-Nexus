@@ -113,6 +113,60 @@ try {
   await click("Open trace")
   await engineer.getByText("Denied · suspended").waitFor()
   await snap("blocked")
+  const live=process.env.NEXUS_TEST_PUBLIC_GITHUB==="1"
+  const prefix=live?"live":"fixture"
+  const capture=async name=>engineer.screenshot({path:".engines/p5-"+prefix+"-"+name+".png",fullPage:true,animations:"disabled"})
+  await nav("Environment registry")
+  await engineer.getByText("Trust configuration").waitFor()
+  await capture("environment")
+  await nav("GitHub & CI")
+  async function lookup(proofs){
+    await click("Check revision")
+    await engineer.getByLabel("Commit SHA").fill("b7d03b14b5482f4b7b4fd31d8f36464d60d323dbbffa88485f1a2920ec329b33")
+    await engineer.getByLabel("Workflow run ID").fill("52707839468")
+    await engineer.getByLabel("Pull request (optional)").fill("7")
+    if(proofs){
+      for(const field of ["build","runtime"]){
+        await engineer.locator('input[name="'+field+'"]').setInputFiles({name:field+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(proofs[field]))})
+      }
+    }
+    const done=engineer.waitForResponse(r=>r.url().endsWith("/delivery"),{timeout:18000})
+    await click("Read GitHub")
+    const res=await done
+    assert.equal(res.status(),200)
+    await engineer.getByText("Run #52707839468",{exact:true}).waitFor()
+    return (await res.json()).data
+  }
+  const first=await lookup()
+  assert.equal(first.finding,"build_missing")
+  await capture("ci")
+  await nav("Deployment assurance")
+  await engineer.getByText("Delivery check").waitFor()
+  await capture("blocked")
+  if(!live){
+    const fixture=await engineer.request.get(url+"/fixture/p5")
+    assert.equal(fixture.status(),200)
+    const proofs=await fixture.json()
+    assert.equal((await lookup({build:proofs.build,runtime:proofs.wrong})).finding,"artifact_mismatch")
+    await engineer.getByText("artifact mismatch · shadow only").waitFor()
+    await capture("mismatch")
+    assert.equal((await lookup(proofs)).finding,"matched")
+    await engineer.getByText("matched · shadow only").waitFor()
+    await capture("matched")
+  }
+  await click("Open incident graph")
+  await engineer.getByText("Observer evidence",{exact:false}).waitFor()
+  await capture("graph")
+  const graphDownload=engineer.waitForEvent("download")
+  await click("Export graph")
+  await (await graphDownload).saveAs(".engines/p5-"+prefix+".json")
+  await engineer.setViewportSize({width:390,height:844})
+  assert.ok(await engineer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await capture("mobile")
+  await engineer.setViewportSize({width:1440,height:940})
+  await engineer.locator(".dl .gv-row").first().click()
+  await engineer.getByText("Evidence lineage",{exact:true}).waitFor()
+  console.log("P5 delivery, signed graph and evidence navigation passed",prefix)
   await owner.reload()
   await button(owner,"Team & access").click()
   await owner.getByLabel("Provider subject").fill("browser-reviewer")
@@ -150,6 +204,8 @@ try {
   await reviewer.setViewportSize({width:390,height:844})
   assert.ok(await reviewer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await shot("mobile")
+  await nav("Agent trace")
+  await engineer.getByText("Denied · suspended").waitFor()
   await click("Switch to light theme")
   await engineer.setViewportSize({width:390,height:844})
   assert.ok(await engineer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))

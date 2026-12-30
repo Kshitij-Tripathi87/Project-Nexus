@@ -1,10 +1,11 @@
+import Delivery from "./delivery";
 import Assurance from "./assurance";
 import Controls from "./controls";
 import Governance from "./governance";
 import React, {useEffect, useMemo, useState} from "react";
 import {
   Activity, ArrowRight, Bot, ChevronDown, ChevronRight, CircleHelp,
-  FileCheck2, FolderKanban, KeyRound, LayoutDashboard, ListChecks, Menu,
+  FileCheck2, FolderKanban, GitBranch, KeyRound, LayoutDashboard, ListChecks, Menu,
   LogOut, Moon, Network, PackageCheck, PanelLeftClose, PanelLeftOpen, Search,
   Settings2, Shield, ShieldCheck, Sun, Users, Workflow, X,
 } from "lucide-react";
@@ -24,8 +25,9 @@ const groups = [
     {id:"agent-trace",label:"Agent trace",icon:Activity},
   ]},
   {label:"ENGINEERING",items:[
-    {id:"integrations",label:"Integrations",icon:Network},
-    {id:"deployments",label:"Deployments",icon:PackageCheck},
+    {id:"integrations",label:"GitHub & CI",icon:Network},
+    {id:"deployments",label:"Deployment assurance",icon:PackageCheck},
+    {id:"graph",label:"Incident graph",icon:GitBranch},
   ]},
   {label:"TRUST & ASSURANCE",items:[
     {id:"approvals",label:"Approval inbox",icon:Shield},
@@ -34,28 +36,13 @@ const groups = [
     {id:"activity",label:"Governance audit",icon:Activity},
   ]},
   {label:"ADMINISTRATION",items:[
-    {id:"projects",label:"Projects & environments",icon:FolderKanban},
+    {id:"projects",label:"Environment registry",icon:FolderKanban},
     {id:"team",label:"Team & access",icon:Users},
     {id:"settings",label:"Settings",icon:Settings2},
   ]},
 ];
 
 const modules = {
-  integrations:{eyebrow:"ENGINEERING",title:"Integrations",description:"Connect source control, CI and deployment systems through least-privilege installations. Each connection has a tenant owner, permissions, health and evidence freshness.",icon:Network,sections:[
-    ["GitHub","Repository and workflow metadata, installation permissions and verified webhook delivery."],
-    ["Continuous integration","Immutable run identity, commit association, test summary and artifact provenance."],
-    ["Deployment provider","Artifact digest, deployment identity, environment, rollout and runtime health proof."],
-  ],reason:"The current console accepts human-reported GitHub and deployment evidence. Automated provider ingestion is not active."},
-  deployments:{eyebrow:"ENGINEERING",title:"Deployments",description:"Establish whether the artifact that passed review is the artifact actually serving in the intended environment.",icon:PackageCheck,sections:[
-    ["Build provenance","Source revision, workflow run, builder identity and immutable artifact digest."],
-    ["Rollout binding","Deployment provider, target environment, rollout ID and signer identity."],
-    ["Runtime observation","Serving artifact digest, health evidence, observation time and mismatch detection."],
-  ],reason:"No independent deployment provider or runtime observer is configured."},
-  projects:{eyebrow:"ADMINISTRATION",title:"Projects & environments",description:"Map repositories and execution environments to an organization-owned project boundary. Every mission and capability is constrained to an explicitly configured scope.",icon:FolderKanban,sections:[
-    ["Project registry","Repository identity, default branch, allowed paths and project owner."],
-    ["Environment registry","Development, staging and production classification with independent policy."],
-    ["Resource mapping","Verified external project and environment bindings with revocation history."],
-  ],reason:"The identity work provisions resource records, but a full project management experience still needs API coverage."},
   team:{eyebrow:"ADMINISTRATION",title:"Team & access",description:"Manage organization membership, workspace resources, role assignments and administrative audit through the configured identity boundary.",icon:Users,sections:[
     ["Identity","OIDC issuer, subject identity, session age and revocation."],
     ["Access model","Organization and environment-scoped roles, groups and separation of duties."],
@@ -124,7 +111,7 @@ export default function NexusWorkspace({request,busy,children,me,managed,page,on
     <main className="nx-main">
       <header className="nx-topbar"><div className="nx-topbar-left"><button className="nx-icon-button nx-mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={18}/></button><div className="nx-breadcrumb"><span>{org}</span><ChevronRight size={13}/><strong>{routeTitle}</strong></div></div><div className="nx-topbar-actions"><button className="nx-search-trigger" onClick={()=>{setFilter("");setActiveIndex(0);setPalette(true)}}><Search size={15}/><span>Search Nexus</span><kbd>⌘ K</kbd></button><button className="nx-icon-button" onClick={()=>setTheme(t=>t==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button className="nx-user-button" onClick={onAccess}><span className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</span><ChevronDown size={13}/></button><button className="nx-icon-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17}/></button></div></header>
       <div className="nx-environment-bar"><span className="nx-env-label"><span className="nx-dot"/>{me?.synthetic?"SYNTHETIC ENVIRONMENT":"READ-ONLY SHADOW"}</span><span>Project <b>{scope?.project?.slice(0,8)||"Not selected"}</b></span><span>Environment <b>{scope?.environment?.slice(0,8)||"Not selected"}</b></span><span className="nx-env-lock"><Shield size={13}/> No customer writes · External inference off</span></div>
-      <section className="nx-content">{["approvals","evidence","activity"].includes(page)?<Assurance key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["capabilities","execution-grants","agent-trace"].includes(page)?<Controls key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["agents","agent-runs","policies"].includes(page)?<Governance key={page} {...{request,page,me}} onNavigate={navigate}/>:["overview","missions","attention","shadow-review","mission-workspace"].includes(page)?children:<ModulePage page={page}/>}</section>
+      <section className="nx-content">{["integrations","deployments","projects","graph"].includes(page)?<Delivery key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["approvals","evidence","activity"].includes(page)?<Assurance key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["capabilities","execution-grants","agent-trace"].includes(page)?<Controls key={page+anchor} {...{request,page,me,anchor}} navigate={navigate}/>:["agents","agent-runs","policies"].includes(page)?<Governance key={page} {...{request,page,me}} onNavigate={navigate}/>:["overview","missions","attention","shadow-review","mission-workspace"].includes(page)?children:<ModulePage page={page}/>}</section>
     </main>
     {palette&&<div className="nx-palette-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setPalette(false)}}><section className="nx-command-palette" role="dialog" aria-modal="true" aria-label="Search Nexus"><div className="nx-palette-input"><Search size={18}/><input autoFocus value={filter} onChange={e=>{setFilter(e.target.value);setActiveIndex(0)}} placeholder="Jump to a page or workspace feature"/><kbd>ESC</kbd></div><div className="nx-palette-list">{visibleCommands.map((item,index)=>{const Icon=item.icon;return <button key={item.id} className={index===activeIndex?"is-current":""} onMouseEnter={()=>setActiveIndex(index)} onClick={()=>chooseCommand(item.id)}><Icon size={16}/><span>{item.label}</span><small>{groups.find(g=>g.items.some(x=>x.id===item.id))?.label}</small><ChevronRight size={14}/></button>})}{!visibleCommands.length&&<p>No matching pages.</p>}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd> Browse</span><span><kbd>↵</kbd> Open</span></footer></section></div>}
     {helpOpen&&<div className="nx-help-popover"><strong>Nexus support</strong><p>Mission operations remain governed by server-side identity and policy. Documentation and live support links will be connected here.</p><button onClick={()=>setHelpOpen(false)}>Close</button></div>}

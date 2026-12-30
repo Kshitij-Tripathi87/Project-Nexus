@@ -121,6 +121,11 @@ def native(refs, requests):
 
 @pytest_asyncio.fixture
 async def tenant_pair(monkeypatch):
+    from integration.delivery_fixture import Fixture
+
+    delivery_fixture = Fixture(
+        monkeypatch, os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1"
+    )
     if "NEXUS_TEST_DSN" not in os.environ:
         pytest.skip("Use integration/run_pg.py --nexus")
     async with AsyncExitStack() as stack:
@@ -154,6 +159,7 @@ async def tenant_pair(monkeypatch):
             worker = uuid4()
             binding = await Coordinator(pool, scope, worker, engines).register(refs)
             site = Site(
+                github=delivery_fixture.source,
                 scope=scope,
                 binding_id=binding,
                 worker_id=worker,
@@ -207,7 +213,18 @@ async def tenant_pair(monkeypatch):
                 c.headers.update({"Origin": ORIGIN, "X-Nexus-CSRF": state["csrf"]})
             return c
 
-        yield pool, config, login, browser, provider, requests, clients, signer, client
+        yield (
+            pool,
+            config,
+            login,
+            browser,
+            provider,
+            requests,
+            clients,
+            signer,
+            client,
+            delivery_fixture,
+        )
 
 
 async def invite(owner, subject, role):
@@ -725,7 +742,7 @@ async def test_assurance(tenant_pair):
 
     from nexus.assurance import verify
 
-    _, cfg, login, _, _, requests, _, signer, _ = tenant_pair
+    _, cfg, login, _, _, requests, _, signer, *_ = tenant_pair
     site = cfg.realms[0].sites[0]
     owner = await login("red", "owner-red")
     await invite(owner, "read", "engineer")
@@ -777,3 +794,93 @@ async def test_assurance(tenant_pair):
     events = (await client.get(base + "governance-audit")).json()["data"]
     assert sum(e["kind"] == "trace review" for e in events) == 1
     assert requests == baseline
+
+
+@pytest.mark.asyncio
+async def test_delivery(tenant_pair):
+    from integration.delivery_fixture import RUN, SHA
+    from nexus.canonical import encode, sign
+
+    _, cfg, login, _, _, requests, _, signer, _, fixture = tenant_pair
+    site = cfg.realms[0].sites[0]
+    owner = await login("red", "owner-red")
+    await invite(owner, "release", "engineer")
+    actor = await login("red", "release")
+    other = await login("blue", "owner-blue")
+    mid = (await create(actor, site.scope)).json()["data"]["mission_id"]
+    root = MISSIONS + "/" + mid
+    baseline = list(requests)
+    query = {"source_sha": SHA, "run_id": RUN, "pull_number": 7, "mission_version": 1}
+
+    async def save(body, key=None, user=actor, status=200):
+        res = await user.post(
+            root + "/delivery",
+            json=body,
+            headers={"Idempotency-Key": key or str(uuid4())},
+        )
+        assert res.status_code == status, res.text
+        return res.json().get("data")
+
+    await save(query, user=owner, status=403)
+    await save({**query, "repository": "other/repo"}, status=422)
+    await save({**query, "source_sha": "1" * 40}, status=502)
+    await save({**query, "run_id": 42}, status=502)
+    assert (await other.get(root + "/incident-graph")).status_code == 404
+    key = str(uuid4())
+    initial = await save(query, key)
+    assert initial["finding"] == "build_missing"
+    count = len(fixture.requests)
+    assert await save(query, key) == initial and len(fixture.requests) == count
+    await save({**query, "pull_number": 8}, key, status=409)
+
+    def proof(role, d="a", age=0, health=True):
+        runtime = role == "runtime"
+        fields = {
+            "subject": role,
+            "digest": "sha256:" + d * 64,
+            "timestamp": int(time.time()) - age,
+            "deployment": "stage-42" if runtime else None,
+            "healthy": health if runtime else None,
+        }
+        signed = sign(
+            {**initial["context"], **fields},
+            fixture.observer if runtime else fixture.builder,
+        )
+        return {**fields, "signature": signed["signature"]}
+
+    build = proof("build", age=500)
+
+    async def check(runtime, expected):
+        assert (await save({**query, "build": build, "runtime": runtime}))[
+            "finding"
+        ] == expected
+
+    await check(proof("runtime", "b"), "artifact_mismatch")
+    await check(proof("runtime", age=310), "stale_observation")
+    await check(proof("runtime", health=False), "health_unconfirmed")
+    await save({**query, "build": {**build, "signature": "0" * 128}}, status=422)
+    await check(proof("runtime"), "matched")
+    graph = (await actor.get(root + "/incident-graph")).json()["data"]
+    assert "intent" not in graph["record"]["mission"]
+    signer.public_key().verify(
+        bytes.fromhex(graph.pop("signature")), encode(graph).encode()
+    )
+    assert (
+        graph["record"]["finding"] == "matched"
+        and graph["record"]["authority"] == "shadow_only"
+    )
+    assert (await other.get("/nexus/v1/deployments")).json()["data"] == []
+    fixture.conclusion = "failure"
+    assert (await save(query))["finding"] == "ci_failed"
+    assert requests == baseline and set(fixture.requests) == {"GET"}
+    assert (
+        await actor.post(
+            root + "/replan",
+            json={"reason": "revise"},
+            headers={"If-Match": '"1"', "Idempotency-Key": "p5-replan"},
+        )
+    ).is_success
+    await save(query, status=409)
+    assert (await actor.get(root + "/incident-graph")).json()["data"]["record"][
+        "finding"
+    ] == "mission_changed"
