@@ -1,0 +1,347 @@
+.gv {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gv button,
+.gv-actions,
+.gv-strip,
+.gv-head,
+.gv-search,
+.gv-field,
+.gv-step,
+.gv-row i {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.gv button {
+  border: 1px solid;
+  padding: 9px 13px;
+  cursor: pointer;
+  font-weight: 550;
+  justify-content: center;
+  min-height: 35px;
+}
+.gv button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.gv button:hover {
+  filter: brightness(1.13);
+}
+.gv-actions {
+  flex-wrap: wrap;
+}
+.gv-strip {
+  padding: 12px 16px;
+  background: var(--nx-panel);
+  border: 1px solid var(--nx-line);
+  border-radius: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  color: var(--nx-sub);
+  font-size: 12px;
+}
+.gv-strip svg,
+.gv-strip b {
+  color: var(--nx-accent);
+}
+.gv-strip span {
+  padding-left: 14px;
+  margin-left: 6px;
+  border-left: 1px solid var(--nx-line);
+}
+.gv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(335px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.gv-panel,
+.gv dialog {
+  min-width: 0;
+  background: var(--nx-panel);
+  border: 1px solid var(--nx-line);
+  border-radius: 12px;
+  color: var(--nx-ink);
+  overflow: hidden;
+}
+.gv-head,
+.gv-block,
+.gv-search {
+  padding: 17px 19px;
+  border-bottom: 1px solid var(--nx-line-soft);
+}
+.gv-head,
+.gv-field {
+  justify-content: space-between;
+}
+.gv h2,
+.gv h3,
+.gv p {
+  margin: 0;
+}
+.gv small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--nx-sub);
+}
+.gv .gv-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.gv-search {
+  padding-block: 5px;
+  color: var(--nx-muted);
+}
+.gv-list {
+  max-height: 62vh;
+  overflow: auto;
+}
+.gv .gv-row {
+  border: 0;
+  border-bottom: 1px solid var(--nx-line-soft);
+  border-radius: 0 !important;
+  background: none !important;
+  width: 100%;
+  text-align: left;
+  padding: 16px;
+  gap: 12px;
+  outline-offset: -3px !important;
+}
+.gv .gv-row[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--nx-accent-bg) 56%,
+    var(--nx-panel)
+  ) !important;
+  box-shadow: inset 3px 0 var(--nx-accent);
+}
+.gv .gv-row:hover {
+  background: var(--nx-panel-2) !important;
+}
+.gv-row i {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  flex: none;
+  border: 1px solid var(--nx-line);
+  border-radius: 9px;
+  color: var(--nx-accent);
+  background: var(--nx-panel);
+}
+.gv-row span:first-of-type {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.gv-row strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.gv-badge {
+  color: var(--nx-accent);
+  font: 500 11px/1.4 system-ui;
+  padding: 3px 8px;
+  background: color-mix(in srgb, currentColor 9%, var(--nx-panel));
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 6px;
+  text-transform: capitalize;
+}
+.gv-badge.allowed,
+.gv-badge.active {
+  color: var(--nx-good);
+}
+.gv-badge.denied,
+.gv-badge.revoked,
+.gv [role="alert"] {
+  color: var(--nx-bad);
+}
+.gv-badge.unavailable,
+.gv-badge.suspended {
+  color: var(--nx-warn);
+}
+.gv .gv-block h3 {
+  font-size: 16px;
+  margin-bottom: 13px;
+}
+.gv-block h2 {
+  margin-bottom: 14px;
+}
+.gv-field {
+  margin-top: 11px;
+  font-size: 12px;
+  color: var(--nx-sub);
+}
+.gv-field span:first-child {
+  flex: none;
+}
+.gv-field strong {
+  font:
+    11px/1.6 ui-monospace,
+    monospace;
+  color: var(--nx-ink);
+  text-align: right;
+  max-width: 68%;
+}
+.gv-step {
+  position: relative;
+  align-items: start;
+  gap: 12px;
+  font-size: 12px;
+}
+.gv-step svg {
+  color: var(--nx-accent);
+  flex: none;
+  margin-top: 2px;
+}
+.gv-step small {
+  display: block;
+  margin-top: 3px;
+}
+.gv-step:not(:last-child) {
+  padding-bottom: 20px;
+}
+.gv-step:not(:last-child):before {
+  position: absolute;
+  content: "";
+  top: 22px;
+  bottom: 2px;
+  left: 7px;
+  border-left: 1px solid var(--nx-line);
+}
+.gv-actions select {
+  flex: 1;
+  min-width: 0;
+}
+.gv-empty {
+  text-align: center;
+  padding: 65px 16px;
+  color: var(--nx-sub);
+  font-size: 12px;
+}
+.gv-empty h2 {
+  margin: 10px 0 6px;
+}
+.gv p:not(.nx-page-heading p) {
+  margin: 12px 0;
+}
+.gv dialog {
+  width: min(430px, 94vw);
+  padding: 24px;
+  overflow: auto;
+  box-shadow: 0 24px 90px #0004;
+}
+.gv dialog::backdrop {
+  background: #030509a8;
+}
+.gv-form,
+.gv-form > label {
+  display: grid;
+  gap: 16px;
+}
+.gv-form > label {
+  gap: 6px;
+  min-width: 0;
+}
+.gv-form select,
+.gv-form input {
+  width: 100%;
+  min-width: 0;
+}
+.gv-form fieldset {
+  border: 1px solid var(--nx-line);
+  border-radius: 8px;
+}
+.gv-form fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gv-form input[type="checkbox"] {
+  width: 15px;
+  min-height: 25px;
+  accent-color: var(--nx-accent);
+}
+.gv-form .gv-actions {
+  justify-content: end;
+}
+@media (max-width: 1050px) {
+  .gv-grid {
+    grid-template-columns: 1fr;
+  }
+  .gv-list {
+    max-height: 310px;
+  }
+}
+@media (max-width: 560px) {
+  .gv-strip span {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .gv .gv-row {
+    padding: 12px;
+    gap: 8px;
+  }
+  .gv-row > svg,
+  .gv-row i {
+    display: none;
+  }
+  .gv-field strong {
+    max-width: 58%;
+  }
+  .gv-block {
+    padding: 14px;
+  }
+}
+.gv-strip b,
+.nx-app .nx-environment-bar b {
+  display: inline;
+  width: auto;
+  height: auto;
+  font-size: inherit;
+  background: none;
+  font-weight: 600;
+}
+.gv-form label {
+  margin: 0;
+}
+.gv p {
+  color: var(--nx-sub);
+}
+.gv h3 small,
+.gv-row strong small {
+  display: inline;
+  margin: 0 0 0 4px;
+}
+.gv .gv-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gv-form fieldset {
+  min-width: 0;
+}
+.gv dialog {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.gv .gv-actions button {
+  white-space: nowrap;
+}
+.nx-app .nx-nav {
+  display: block;
+  margin: 8px 0;
+}
+@media (max-width: 900px) {
+  .nx-app:not(.nx-mobile-open) .nx-sidebar {
+    visibility: hidden;
+  }
+  .nx-app .nx-sidebar {
+    transition: none;
+  }
+}

@@ -641,6 +641,8 @@ function Console({managed,onAccess,onLogout,expired}) {
   const perms = focus?.workflow.permissions;
   return (
     <NexusWorkspace
+      busy={busy}
+      request={request}
       me={me}
       managed={managed}
       page={workspacePage}

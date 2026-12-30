@@ -31,6 +31,1157 @@
         ]
       }
     },
+    "/nexus/v1/policies": {
+      "get": {
+        "summary": "List Policies",
+        "operationId": "list_policies_nexus_v1_policies_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Publish Policy",
+        "operationId": "publish_policy_nexus_v1_policies_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Definition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/policies/{uid}": {
+      "get": {
+        "summary": "Get Policies",
+        "operationId": "get_policies_nexus_v1_policies__uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agents": {
+      "get": {
+        "summary": "List Agents",
+        "operationId": "list_agents_nexus_v1_agents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register Agent",
+        "operationId": "register_agent_nexus_v1_agents_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agents/{uid}": {
+      "get": {
+        "summary": "Get Agents",
+        "operationId": "get_agents_nexus_v1_agents__uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agent-runs": {
+      "get": {
+        "summary": "List Agent-Runs",
+        "operationId": "list_agent_runs_nexus_v1_agent_runs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Inspect Mission",
+        "operationId": "inspect_mission_nexus_v1_agent_runs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Observation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agent-runs/{uid}": {
+      "get": {
+        "summary": "Get Agent-Runs",
+        "operationId": "get_agent_runs_nexus_v1_agent_runs__uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/policies/{uid}/simulate": {
+      "post": {
+        "summary": "Simulate",
+        "operationId": "simulate_nexus_v1_policies__uid__simulate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Probe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/capabilities": {
+      "get": {
+        "summary": "Capabilities",
+        "operationId": "capabilities_nexus_v1_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/execution-grants": {
+      "get": {
+        "summary": "Grants",
+        "operationId": "grants_nexus_v1_execution_grants_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue",
+        "operationId": "issue_nexus_v1_execution_grants_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/execution-grants/{uid}": {
+      "get": {
+        "summary": "Grant Detail",
+        "operationId": "grant_detail_nexus_v1_execution_grants__uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/execution-grants/{uid}/revoke": {
+      "post": {
+        "summary": "Revoke",
+        "operationId": "revoke_nexus_v1_execution_grants__uid__revoke_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agent-runs/{uid}/trace": {
+      "get": {
+        "summary": "Trace",
+        "operationId": "trace_nexus_v1_agent_runs__uid__trace_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/agents/{uid}/state": {
+      "post": {
+        "summary": "Transition Agent",
+        "operationId": "transition_agent_nexus_v1_agents__uid__state_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Transition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/evidence": {
+      "get": {
+        "summary": "Index",
+        "operationId": "index_nexus_v1_evidence_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/evidence/{uid}": {
+      "get": {
+        "summary": "Inspect",
+        "operationId": "inspect_nexus_v1_evidence__uid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/evidence/{uid}/export": {
+      "get": {
+        "summary": "Export Observation",
+        "operationId": "export_observation_nexus_v1_evidence__uid__export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/evidence/{uid}/review": {
+      "post": {
+        "summary": "Record Opinion",
+        "operationId": "record_opinion_nexus_v1_evidence__uid__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraceOpinion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/approval-inbox": {
+      "get": {
+        "summary": "Previews",
+        "operationId": "previews_nexus_v1_approval_inbox_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/governance-audit": {
+      "get": {
+        "summary": "Audit",
+        "operationId": "audit_nexus_v1_governance_audit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/environments": {
+      "get": {
+        "summary": "Registry",
+        "operationId": "registry_nexus_v1_environments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/deployments": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_nexus_v1_deployments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/missions/{mid}/delivery": {
+      "post": {
+        "summary": "Refresh",
+        "operationId": "refresh_nexus_v1_missions__mid__delivery_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inspection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/missions/{mid}/incident-graph": {
+      "get": {
+        "summary": "Graph",
+        "operationId": "graph_nexus_v1_missions__mid__incident_graph_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nexus/v1/health/engines": {
       "get": {
         "summary": "Health",
@@ -1819,6 +2970,44 @@
         ],
         "title": "Create"
       },
+      "Definition": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 24,
+            "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$",
+            "title": "Version"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mission.read",
+                "workflo.read",
+                "handrail.preview.read"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Capabilities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "capabilities"
+        ],
+        "title": "Definition"
+      },
       "Envelope": {
         "properties": {
           "schema_version": {
@@ -1934,6 +3123,34 @@
         ],
         "title": "Fact"
       },
+      "GrantRequest": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$",
+            "title": "Capability"
+          },
+          "agent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agent Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capability",
+          "agent_id",
+          "mission_id"
+        ],
+        "title": "GrantRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1946,6 +3163,74 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Input": {
+        "properties": {},
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Input"
+      },
+      "Inspection": {
+        "properties": {
+          "source_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$",
+            "title": "Source Sha"
+          },
+          "run_id": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Run Id"
+          },
+          "pull_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pull Number"
+          },
+          "mission_version": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Mission Version"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_sha",
+          "run_id",
+          "mission_version"
+        ],
+        "title": "Inspection"
       },
       "Investigation": {
         "properties": {
@@ -2036,6 +3321,122 @@
         ],
         "title": "Investigation"
       },
+      "Observation": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$",
+            "title": "Capability"
+          },
+          "agent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agent Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "grant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capability",
+          "agent_id",
+          "mission_id"
+        ],
+        "title": "Observation"
+      },
+      "Probe": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$",
+            "title": "Capability"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capability"
+        ],
+        "title": "Probe"
+      },
+      "Proof": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "enum": [
+              "build",
+              "runtime"
+            ],
+            "title": "Subject"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Digest"
+          },
+          "timestamp": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Timestamp"
+          },
+          "deployment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_.:-]{1,96}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment"
+          },
+          "healthy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Healthy"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{128}$",
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "digest",
+          "timestamp",
+          "signature"
+        ],
+        "title": "Proof"
+      },
       "Reason": {
         "properties": {
           "reason": {
@@ -2052,6 +3453,50 @@
           "reason"
         ],
         "title": "Reason"
+      },
+      "Registration": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 24,
+            "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$",
+            "title": "Version"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mission.read",
+                "workflo.read",
+                "handrail.preview.read"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Capabilities"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policy Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "capabilities",
+          "policy_id"
+        ],
+        "title": "Registration"
       },
       "ShadowReview": {
         "properties": {
@@ -2076,6 +3521,55 @@
           "preview_digest"
         ],
         "title": "ShadowReview"
+      },
+      "TraceOpinion": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "agree",
+              "disagree"
+            ],
+            "title": "Decision"
+          },
+          "record_digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Record Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "record_digest"
+        ],
+        "title": "TraceOpinion"
+      },
+      "Transition": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "suspended",
+              "active",
+              "revoked"
+            ],
+            "title": "State"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "state"
+        ],
+        "title": "Transition"
       },
       "ValidationError": {
         "properties": {

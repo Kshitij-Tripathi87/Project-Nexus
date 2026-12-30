@@ -105,7 +105,7 @@ async def exercise_api(binding, engines, *, expired_preview=False, set_revision=
             {("handrail", "edge"): sender.public_key()},
             synthetic=True,
         )
-        if os.getenv("NEXUS_BROWSER") in ("test", "pilot"):
+        if os.getenv("NEXUS_BROWSER") in ("test", "pilot", "review"):
             from integration.browser import exercise_browser
 
             await exercise_browser(app, c, tokens, key, scope)
@@ -212,6 +212,31 @@ async def exercise_api(binding, engines, *, expired_preview=False, set_revision=
             hr = detail["engines"]["handrail"]
             assert wf["id"] != str(binding.mission) and wf["status"] == "completed"
             assert hr["id"] != str(binding.proposal) and hr["mode"] == "shadow"
+
+            async def governance(route, body):
+                response = await client.post(
+                    "/nexus/v1/" + route, json=body, headers=headers(k=str(uuid4()))
+                )
+                assert response.status_code == 200, response.text
+                return response.json()["data"]
+
+            observer = {
+                "name": "Engine status",
+                "version": "1.0.0",
+                "capabilities": ["workflo.read", "handrail.preview.read"],
+            }
+            rule = await governance("policies", observer)
+            agent = await governance("agents", {**observer, "policy_id": rule["id"]})
+            for cap, engine in zip(observer["capabilities"], (wf, hr), strict=True):
+                query = {"agent_id": agent["id"], "mission_id": mid, "capability": cap}
+                permit = await governance("execution-grants", query)
+                snapshot = await governance(
+                    "agent-runs", {**query, "grant_id": permit["id"]}
+                )
+                assert snapshot["status"] == "observed"
+                assert snapshot["trace"] == [{"source": cap, "value": engine["status"]}]
+                assert snapshot["plan_digest"] == detail["plan_digest"]
+
             canvas = await client.get(url + "/workflow", headers=headers())
             assert canvas.json()["data"]["nodes"][1]["status"] == "PROPOSED"
             payload = {
@@ -610,6 +635,12 @@ async def exercise_api(binding, engines, *, expired_preview=False, set_revision=
                         await client.get(path + endpoint, headers=headers())
                     ).status_code == 404
             review_url = url + "/shadow-review"
+            inbox = (
+                await client.get(
+                    "/nexus/v1/approval-inbox", headers=headers("reviewer")
+                )
+            ).json()["data"]
+            assert any(row["id"] == mid for row in inbox)
             review = {"decision": "agree", "preview_digest": hr["preview_digest"]}
             assert (
                 await client.post(review_url, json=review, headers=headers(v=cursor))

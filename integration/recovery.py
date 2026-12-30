@@ -9,7 +9,11 @@ import asyncpg
 MIGRATIONS = Path(__file__).resolve().parents[1] / "nexus/migrations"
 TABLES = (
     "bindings",
+    "read_grants",
+    "governance",
+    "trace_reviews",
     "missions",
+    "delivery",
     "plans",
     "events",
     "outbox",

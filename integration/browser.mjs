@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const { url, reader, reviewer } = JSON.parse(readFileSync(0, "utf8"));
+const { url, reader, reviewer, engineer } = JSON.parse(readFileSync(0, "utf8"));
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
 });
@@ -23,7 +23,8 @@ try {
   assert.equal(await button("New mission").count(), 0);
   await button("Sign out").click();
   await login(reviewer);
-  await page.getByText("Synthetic pilot · No target writes").waitFor();
+  await page.getByText("SYNTHETIC ENVIRONMENT",{exact:true}).waitFor();
+  await page.getByText("No customer writes · External inference off",{exact:true}).waitFor();
   await button("New mission").click();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -66,7 +67,7 @@ try {
   );
   await page.screenshot({ path: ".engines/mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 940 });
-  await page.locator("nav").getByText("Command Center").click();
+  await page.locator(".nx-nav").getByText("Command Center").click();
   await page.getByText("Mission history").waitFor();
   await page.screenshot({ path: ".engines/overview.png" });
   await page.route("**/nexus/v1/missions?*", (r) => r.abort());
@@ -99,7 +100,7 @@ try {
   await page.getByText("Plan · revision 2").waitFor();
   await decide("Cancel mission");
   await page.locator(".badge.cancelled").waitFor();
-  await page.locator("nav").getByText("All missions").click();
+  await page.locator(".nx-nav").getByText("All missions").click();
   await button("New mission").click();
   await page.getByLabel("Defect summary").fill("Wrong rollout");
   await button("Create mission").click();
@@ -113,7 +114,7 @@ try {
   await button("Save attestation").click();
   await page.getByText("CI passed").waitFor();
   await page.getByText("Deployment blocked", {exact:true}).waitFor();
-  await page.locator("nav").getByText("All missions").click();
+  await page.locator(".nx-nav").getByText("All missions").click();
   await page.locator(".missionRow").first().getByText("Wrong rollout").waitFor();
   await page.screenshot({path: ".engines/intake.png"});
   await page.getByLabel("Search missions").fill("Wrong rollout");
@@ -124,7 +125,7 @@ try {
   await page.screenshot({path: ".engines/mismatch.png", fullPage:true});
   await page.setViewportSize({width:1440, height:940});
   for (let n = 2; n <= 5; n++) {
-    await page.locator("nav").getByText("All missions").click();
+    await page.locator(".nx-nav").getByText("All missions").click();
     await button("New mission").click();
     await page.getByLabel("Workflow").selectOption("shadow.v1");
     await page.getByLabel("Defect summary").fill("Shadow inspection " + n);
@@ -132,7 +133,7 @@ try {
     await decide("Accept plan");
     await page.getByRole("heading", {name:"Engine observations", exact:true}).waitFor({ timeout: 30000 });
   }
-  await page.locator("nav").getByText("Shadow review").click();
+  await page.locator(".nx-nav").getByText("Shadow review").click();
   await page.locator(".missionRow").first().waitFor();
   await page.screenshot({path:".engines/inbox.png", fullPage:true});
   assert.deepEqual(await page.locator(".missionRow strong").allTextContents(), [
@@ -151,7 +152,7 @@ try {
   await page.getByRole("heading", {name:"Shadow inspection 2", exact:true}).waitFor();
   assert.deepEqual(commands, []);
   await page.screenshot({path:".engines/shadow-navigation.png", fullPage:true});
-  await page.locator("nav").getByText("All missions").click();
+  await page.locator(".nx-nav").getByText("All missions").click();
   await page.getByLabel("Search missions").fill("");
   await page.getByRole("table", {name:"All missions"}).waitFor();
   await page.getByLabel("Search missions").fill("no matching defect 83");
@@ -176,14 +177,14 @@ try {
   await page.getByLabel("Access token").fill(reviewer);
   await button("Sign in").click();
   await page.getByRole("heading",{name:"Recover after lost response"}).waitFor();
-  await page.locator("nav").getByText("All missions").click();
+  await page.locator(".nx-nav").getByText("All missions").click();
   await page.getByText("8 missions",{exact:true}).waitFor();
   for (const title of ["Ninth issue","Tenth issue","Eleventh issue"]) {
     await button("New mission").click();
     await page.getByLabel("Defect summary").fill(title);
     await button("Create mission").click();
     await page.getByRole("heading",{name:title}).waitFor();
-    await page.locator("nav").getByText("All missions").click();
+    await page.locator(".nx-nav").getByText("All missions").click();
   }
   await page.getByText("11 missions",{exact:true}).waitFor();
   assert.equal(await page.locator("tbody tr").count(),10);
@@ -206,7 +207,7 @@ try {
   await page.getByText("1 mission",{exact:true}).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  assert.ok(await page.locator("nav").evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.locator(".nx-nav").evaluate(el => el.scrollWidth <= el.clientWidth));
   await page.screenshot({path:".engines/history-mobile.png", fullPage:true});
   await page.route("**/nexus/v1/missions?*", route => route.fulfill({
     status:403,json:{error:{code:"HISTORY_SCOPE_REVOKED"}}
@@ -218,9 +219,60 @@ try {
   await page.reload();
   await page.getByLabel("Access token").waitFor();
   assert.equal(
-    await page.evaluate(() => localStorage.length + sessionStorage.length),
+    await page.evaluate(() => Object.keys(localStorage).filter(k=>k!=="nexus-theme" || !["dark","light"].includes(localStorage.getItem(k))).length + sessionStorage.length),
     0,
   );
+  await page.setViewportSize({width:1440,height:940});
+  await page.getByLabel("Access token").fill(engineer);
+  await button("Sign in").click();
+  const navigate = name=>page.locator(".nx-nav").getByText(name,{exact:true}).click();
+  await navigate("Policies & guardrails");
+  await button("New policy").click();
+  await page.getByLabel("Name",{exact:true}).fill("Shadow evidence");
+  for(const field of ["Workflo inspection","Handrail preview"])await page.getByLabel(field).check();
+  await button("Publish policy").click();
+  await page.getByLabel("Test capability").waitFor();
+  await navigate("Agent registry");
+  await button("Register agent").click();
+  await page.getByLabel("Name",{exact:true}).fill("Incident inspector");
+  for(const field of ["Workflo inspection","Handrail preview"])await page.getByLabel(field).check();
+  await button("Save registration").click();
+  await button("Suspend").waitFor();
+  await navigate("Agent runs");
+  for (const [cap,expected] of [["workflo.read","completed"],["handrail.preview.read","PROPOSED"]]){
+    await button("New inspection").click();
+    const mission=page.locator("select[name=mission_id]");
+    const option=mission.locator("option").filter({hasText:"Browser mission"});
+    await mission.selectOption(await option.getAttribute("value"));
+    await page.locator("select[name=capability]").selectOption(cap);
+    await button("Run inspection").click();
+    await page.locator(".gv-step").getByText(expected,{exact:true}).waitFor();
+    await page.screenshot({path:".engines/p2-"+cap.split(".")[0]+".png",fullPage:true});
+    await button("Open trace").click();
+    await page.getByText("Observed · "+expected).waitFor();
+    await page.getByText("Grant consumed",{exact:true}).waitFor();
+    await page.screenshot({path:".engines/p3-"+cap.split(".")[0]+".png",fullPage:true});
+    await navigate("Agent runs");
+  }
+  await navigate("Approval inbox")
+  await page.getByText("Preview expired. Obtain a fresh preview.").waitFor()
+  assert.equal(await page.locator(".p4 .gv-row").count(),5)
+  for(let i=0;i<5;i++){
+    if(i)await button("Next record").click()
+    await page.getByText("Preview expired. Obtain a fresh preview.").waitFor()
+    assert.equal(await button("Agree").count(),0)
+    if(i===2)await page.screenshot({path:".engines/p4-inbox.png",fullPage:true})
+  }
+  await navigate("Evidence intelligence")
+  await page.getByText("PROPOSED",{exact:true}).waitFor()
+  await page.screenshot({path:".engines/p4-evidence.png",fullPage:true})
+  await page.locator(".p4 .gv-row").filter({hasText:"workflo.read"}).click()
+  await page.getByText("completed",{exact:true}).waitFor()
+  await page.screenshot({path:".engines/p4-workflo.png",fullPage:true})
+  await page.locator(".p4").getByRole("button",{name:"Incident graph"}).click();
+  await page.locator(".dl-node").getByText("PROPOSED",{exact:true}).waitFor();
+  await page.locator(".dl-node").getByText("completed",{exact:true}).waitFor();
+  await page.screenshot({path:".engines/p5-engines.png",fullPage:true});
   assert.deepEqual(errors, []);
   console.log(
     "Chromium roles, shadow observation, export, mobile, 11-row paging, retry, lost response, reload and scope-loss checks passed",

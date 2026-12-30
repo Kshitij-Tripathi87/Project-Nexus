@@ -1,0 +1,153 @@
+.dl .gv-panel + .gv-panel {
+  margin-top: 17px;
+}
+.dl .gv-grid > .gv-panel + .gv-panel {
+  margin-top: 0;
+}
+.dl-filter,
+.dl-env,
+.dl-links,
+.dl-result,
+.dl-root,
+.dl-node small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dl-filter {
+  justify-content: space-between;
+  margin: 0 0 18px;
+}
+.dl-filter select {
+  width: min(100%, 410px);
+  max-width: 100%;
+}
+.dl-env,
+.dl-result,
+.dl-root {
+  padding: 14px;
+  background: var(--nx-panel-2);
+  border: 1px solid var(--nx-line);
+  border-radius: 9px;
+}
+.dl-env svg,
+.dl-root svg,
+.dl-node svg,
+.dl-links a {
+  color: var(--nx-accent);
+}
+.dl-result,
+.dl-links {
+  margin-top: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.dl-result {
+  text-transform: capitalize;
+  color: var(--nx-sub);
+}
+.dl-links a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+.dl-links a:hover {
+  text-decoration: underline;
+}
+.dl-map {
+  padding: 20px;
+}
+.dl-root {
+  margin: auto;
+  width: fit-content;
+  background: var(--nx-accent-bg);
+}
+.dl-lanes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  position: relative;
+  padding-top: 34px;
+}
+.dl-lanes:before,
+.dl-lanes:after,
+.dl-node:before {
+  content: "";
+  position: absolute;
+  border-color: var(--nx-line);
+  border-style: solid;
+  border-width: 0;
+}
+.dl-lanes:before {
+  left: 50%;
+  height: 16px;
+  top: 0;
+  border-left-width: 1px;
+}
+.dl-lanes:after {
+  left: calc(25% - 4.5px);
+  right: calc(25% - 4.5px);
+  height: 17px;
+  top: 16px;
+  border-width: 1px 1px 0;
+  border-radius: 10px 10px 0 0;
+}
+.dl-node {
+  background: var(--nx-panel-2);
+  padding: 14px;
+  border: 1px solid var(--nx-line);
+  border-radius: 9px;
+  position: relative;
+}
+.dl-node strong {
+  display: block;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.dl-node + .dl-node {
+  margin-top: 22px;
+}
+.dl-node + .dl-node:before {
+  height: 22px;
+  left: 50%;
+  top: -23px;
+  border-left-width: 1px;
+}
+.dl .gv-badge.matched,
+.dl .gv-badge.passed {
+  color: var(--nx-good);
+}
+.dl .gv-badge.artifact_mismatch,
+.dl .gv-badge.failed,
+.dl .gv-badge.ci_failed {
+  color: var(--nx-bad);
+}
+.dl .gv-badge.build_missing,
+.dl .gv-badge.runtime_missing {
+  color: var(--nx-warn);
+}
+.dl .gv-form summary {
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .dl-filter small,
+  .dl .gv-row > svg {
+    display: none;
+  }
+  .dl-map {
+    padding: 10px;
+  }
+  .dl-node {
+    padding: 8px;
+  }
+  .dl .gv-row {
+    flex-wrap: wrap;
+  }
+  .dl-node small {
+    flex-wrap: wrap;
+  }
+  .dl .gv-row span:first-of-type {
+    min-width: 115px;
+  }
+}

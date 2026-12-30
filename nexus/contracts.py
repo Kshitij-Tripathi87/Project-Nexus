@@ -15,7 +15,13 @@ from nexus.runtime import Deployment
 
 def contracts():
     api = build_api(
-        None, SimpleNamespace(scope=None, policy=None), (), None, {}
+        None,
+        SimpleNamespace(
+            scope=SimpleNamespace(tenant=None), binding_id=None, policy=None
+        ),
+        (),
+        None,
+        {},
     ).openapi()
     managed = managed_api(
         None, SimpleNamespace(realms=[]), {}, None, None, console=False

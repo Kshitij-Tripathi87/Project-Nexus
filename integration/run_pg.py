@@ -18,7 +18,8 @@ CP = ROOT / ".engines/workflo/apps/control-plane"
 
 def run():
     identity_browser = sys.argv[1:] == ["--identity-browser"]
-    standalone = identity_browser or sys.argv[1:] == ["--nexus"]
+    review_browser = sys.argv[1:] == ["--review-browser"]
+    standalone = identity_browser or review_browser or sys.argv[1:] == ["--nexus"]
     local = ROOT / ".engines" / "pg-bin.txt"
     configured = os.getenv("PG_BIN") or (
         local.read_text().strip() if local.exists() else ""
@@ -56,7 +57,7 @@ def run():
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         # Keep Unix socket files inside the private fixture directory on Linux CI.
-        sockets = [] if os.name == "nt" else ["-k", folder]
+        sockets = [] if os.name == "nt" else ["-c", "unix_socket_directories="]
         pg = subprocess.Popen(
             [
                 tools / "postgres",
@@ -192,10 +193,22 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            if identity_browser:
+            if review_browser:
+                env["CHROME_PATH"] = os.environ["CHROME_PATH"]
+                env["NEXUS_BROWSER"] = "review"
+                cases = ["integration/test_control_plane.py", "-s"]
+            elif identity_browser:
+                if os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1":
+                    for name in (
+                        "NEXUS_TEST_PUBLIC_GITHUB",
+                        "NEXUS_GITHUB_PROXY",
+                        "SSL_CERT_FILE",
+                    ):
+                        if name in os.environ:
+                            env[name] = os.environ[name]
                 if os.getenv("CHROME_PATH"):
                     env["CHROME_PATH"] = os.environ["CHROME_PATH"]
-                cases = ["integration/test_identity_browser.py","-s"]
+                cases = ["integration/test_identity_browser.py", "-s"]
             elif standalone:
                 cases = [
                     "integration/test_control_plane.py",
