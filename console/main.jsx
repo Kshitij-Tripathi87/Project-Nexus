@@ -21,6 +21,8 @@ import "./style.css";
 import Demo from "./demo";
 import Identity from "./identity";
 import History, {initialHistory} from "./history";
+import NexusWorkspace from "./workspace";
+import "./workspace.css";
 
 function recoveryKey(me) {
   const s = me.scope;
@@ -30,7 +32,7 @@ function recoveryKey(me) {
 const label = (value) => value.replaceAll("_", " ");
 const date = (value) => new Date(value).toLocaleString();
 const short = (id) => id.slice(0, 8);
-const names = ["Overview", "All missions", "Needs attention", "Approval inbox"];
+const names = ["Command Center", "All missions", "Needs attention", "Shadow review"];
 const actions = {
   investigation: "Link GitHub evidence",
   create: "New mission",
@@ -304,8 +306,9 @@ function Console({managed,onAccess,onLogout,expired}) {
   const [me, setMe] = useState(null),
     [rows, setRows] = useState([]),
     [health, setHealth] = useState({});
-  const [tab, setTab] = useState(1),
+  const [tab, setTab] = useState(0),
     [query, setQuery] = useState(""),
+    [workspacePage, setWorkspacePage] = useState("overview"),
     [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -441,8 +444,21 @@ function Console({managed,onAccess,onLogout,expired}) {
   function open(id, target = tab) {
     run(async () => {
       await load(id, target);
+      setWorkspacePage(id ? "mission-workspace" : ({0:"overview",1:"missions",2:"attention",3:"shadow-review"})[target] || "missions");
       window.scrollTo(0, 0);
     });
+  }
+  function navigateWorkspace(page) {
+    const target = ({overview:0,missions:1,attention:2,"shadow-review":3})[page];
+    setQuery("");
+    if (target !== undefined) {
+      setTab(target);
+      open(undefined, target);
+    } else {
+      setFocus(null);
+      setAction("");
+      setWorkspacePage(page);
+    }
   }
   function review(decision) {
     run(async () => {
@@ -550,13 +566,16 @@ function Console({managed,onAccess,onLogout,expired}) {
       setMe(session);
       const storage=recoveryKey(session);
       const key=sessionStorage.getItem(storage);
+      let restored = false;
       if (key) {
         const recovered=await request("missions/intake",{headers:{"Idempotency-Key":key}});
         if (recovered.data) {
           await load(recovered.data.mission_id,1);
           sessionStorage.removeItem(storage);
+          restored = true;
         }
       }
+      if (!restored) await load(undefined,0);
     });
   },[managed]);
   if (!me && managed) return <main className="signin"><section className="panel">
@@ -578,13 +597,16 @@ function Console({managed,onAccess,onLogout,expired}) {
               if (!session.demo) {
                 const storage = recoveryKey(session);
                 const key = sessionStorage.getItem(storage);
+                let restored = false;
                 if (key) {
                   const recovered = await request("missions/intake",{headers:{"Idempotency-Key":key}});
                   if (recovered.data) {
                     await load(recovered.data.mission_id,1);
                     sessionStorage.removeItem(storage);
+                    restored = true;
                   }
                 }
+                if (!restored) await load(undefined,0);
               }
             });
           }}
@@ -618,6 +640,14 @@ function Console({managed,onAccess,onLogout,expired}) {
   const write = (managed ? me.role==="engineer" : me.role !== "reader") && me.enabled;
   const perms = focus?.workflow.permissions;
   return (
+    <NexusWorkspace
+      me={me}
+      managed={managed}
+      page={workspacePage}
+      onNavigate={navigateWorkspace}
+      onAccess={onAccess || (() => setWorkspacePage("team"))}
+      onLogout={managed ? onLogout : logout}
+    >
     <div className="shell">
       <aside>
         <Brand />
@@ -963,6 +993,7 @@ function Console({managed,onAccess,onLogout,expired}) {
         />
       )}
     </div>
+    </NexusWorkspace>
   );
 }
 createRoot(document.getElementById("root")).render(<Identity Console={Console} Brand={Brand} />);

@@ -13,7 +13,7 @@ try {
     await page.getByRole("combobox",{name:"Organization"}).selectOption("red");
     await page.getByRole("button",{name:"Continue with SSO"}).click();
     await page.getByRole("link",{name:subject,exact:true}).click();
-    await page.getByRole("heading",{name:"All missions"}).waitFor();
+    await page.getByRole("heading",{name:"Command Center"}).waitFor();
     const cookie=(await context.cookies()).find(c=>c.name==="__Host-nexus");
     assert.ok(cookie && cookie.secure && cookie.httpOnly && cookie.sameSite==="Lax");
     assert.ok(!await page.evaluate(()=>document.cookie.includes("__Host-nexus")));
