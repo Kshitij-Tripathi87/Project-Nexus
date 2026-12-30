@@ -11,12 +11,12 @@
 .nx-icon-button{width:34px;height:34px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--nx-sub);display:grid;place-items:center;padding:0;cursor:pointer}
 .nx-icon-button:hover{background:var(--nx-panel-3);color:var(--nx-ink)}
 .nx-collapse-button{width:27px;height:27px}
-.nx-org-switch{margin:0 3px 18px;padding:9px;background:var(--nx-panel-2);border:1px solid var(--nx-line);border-radius:9px;display:flex;align-items:center;gap:9px;min-width:0}
+.nx-org-switch{width:calc(100% - 6px);text-align:left;font-family:inherit;cursor:pointer;margin:0 3px 18px;padding:9px;background:var(--nx-panel-2);border:1px solid var(--nx-line);border-radius:9px;display:flex;align-items:center;gap:9px;min-width:0}
 .nx-org-avatar{width:27px;height:27px;display:grid;place-items:center;border-radius:7px;background:var(--nx-panel-3);font-weight:700;color:var(--nx-ink);flex:none}
 .nx-org-switch>div:nth-child(2){flex:1;display:flex;flex-direction:column;min-width:0}
 .nx-org-switch strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nx-org-switch span{color:var(--nx-muted);font-size:10px;text-transform:capitalize;margin-top:2px}
-.nx-org-switch>svg{color:var(--nx-muted);flex:none}
+.nx-org-switch>svg{color:var(--nx-muted);flex:none}.nx-org-switch:hover{border-color:var(--nx-muted)}
 .nx-nav{overflow-y:auto;overflow-x:hidden;flex:1;scrollbar-width:thin;scrollbar-color:var(--nx-line) transparent;padding:0 2px}
 .nx-nav-group{margin-bottom:16px}
 .nx-nav-group-label{width:100%;padding:0 9px 6px;border:0;background:transparent;color:var(--nx-muted);display:flex;justify-content:space-between;align-items:center;font-size:9px;letter-spacing:1.15px;font-weight:750;cursor:pointer}
@@ -133,7 +133,7 @@
 .nx-palette-input input{flex:1;border:0;background:transparent;outline:none!important;box-shadow:none}
 .nx-palette-list{max-height:390px;overflow:auto;padding:6px}
 .nx-palette-list button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px!important;border:0!important;background:transparent!important;text-align:left}
-.nx-palette-list button:hover{background:var(--nx-panel-3)!important}
+.nx-palette-list button:hover,.nx-palette-list button.is-current{background:var(--nx-panel-3)!important}
 .nx-palette-list button span{flex:1}
 .nx-palette-list button small{color:var(--nx-muted);font-size:9px}
 .nx-palette-list p{padding:16px;text-align:center}

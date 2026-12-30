@@ -2,7 +2,7 @@ import React, {useEffect, useMemo, useState} from "react";
 import {
   Activity, ArrowRight, Bot, ChevronDown, ChevronRight, CircleHelp,
   FileCheck2, FolderKanban, KeyRound, LayoutDashboard, ListChecks, Menu,
-  Moon, Network, PackageCheck, PanelLeftClose, PanelLeftOpen, Search,
+  LogOut, Moon, Network, PackageCheck, PanelLeftClose, PanelLeftOpen, Search,
   Settings2, Shield, ShieldCheck, Sun, Users, Workflow, X,
 } from "lucide-react";
 
@@ -120,6 +120,7 @@ export default function NexusWorkspace({children,me,managed,page,onNavigate,onAc
   const [openGroups,setOpenGroups]=useState(()=>Object.fromEntries(groups.map(g=>[g.label,true])));
   const [palette,setPalette]=useState(false);
   const [filter,setFilter]=useState("");
+  const [activeIndex,setActiveIndex]=useState(0);
   const [helpOpen,setHelpOpen]=useState(false);
   const selected=page==="mission-workspace"?"missions":page;
   const org=managed?.organization||"Nexus workspace";
@@ -129,21 +130,32 @@ export default function NexusWorkspace({children,me,managed,page,onNavigate,onAc
   useEffect(()=>{try{localStorage.setItem("nexus-theme",theme)}catch{}},[theme]);
   useEffect(()=>{const handler=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setPalette(true)}if(e.key==="Escape"){setPalette(false);setMobileOpen(false);setHelpOpen(false)}};window.addEventListener("keydown",handler);return()=>window.removeEventListener("keydown",handler)},[]);
   useEffect(()=>{setMobileOpen(false);setPalette(false)},[page]);
+  useEffect(()=>{
+    if(!palette)return;
+    const handler=e=>{
+      if(e.key==="ArrowDown"){e.preventDefault();setActiveIndex(i=>Math.min(i+1,visibleCommands.length-1))}
+      if(e.key==="ArrowUp"){e.preventDefault();setActiveIndex(i=>Math.max(0,i-1))}
+      if(e.key==="Enter"&&visibleCommands[activeIndex]){e.preventDefault();navigate(visibleCommands[activeIndex].id);setFilter("");setPalette(false)}
+    };
+    window.addEventListener("keydown",handler);
+    return()=>window.removeEventListener("keydown",handler);
+  },[palette,activeIndex,visibleCommands]);
   function navigate(id){if(id==="team"&&managed){onAccess?.();return}onNavigate(id)}
+  function chooseCommand(id){navigate(id);setFilter("");setActiveIndex(0);setPalette(false)}
   return <div className={"nx-app "+(collapsed?"nx-collapsed ":"")+(mobileOpen?"nx-mobile-open ":"")} data-theme={theme}>
     <div className="nx-mobile-scrim" onClick={()=>setMobileOpen(false)} aria-hidden="true"/>
     <aside className="nx-sidebar" aria-label="Primary navigation">
       <div className="nx-brand-row"><div className="nx-brand-mark">N</div><div className="nx-brand-copy"><strong>NEXUS</strong><span>ENGINEERING CONTROL PLANE</span></div><button className="nx-icon-button nx-collapse-button" onClick={()=>setCollapsed(v=>!v)} aria-label={collapsed?"Expand sidebar":"Collapse sidebar"}>{collapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}</button></div>
-      <div className="nx-org-switch"><div className="nx-org-avatar">{org.slice(0,1).toUpperCase()}</div><div><strong>{org}</strong><span>{managed?.role?.replaceAll("_"," ")||me?.role||"Workspace"}</span></div><ChevronDown size={14}/></div>
+      <button type="button" className="nx-org-switch" onClick={onAccess} aria-label="Organization and access settings"><div className="nx-org-avatar">{org.slice(0,1).toUpperCase()}</div><div><strong>{org}</strong><span>{managed?.role?.replaceAll("_"," ")||me?.role||"Workspace"}</span></div><ChevronDown size={14}/></button>
       <nav className="nx-nav">{groups.map(group=><div className="nx-nav-group" key={group.label}><button className="nx-nav-group-label" onClick={()=>setOpenGroups(v=>({...v,[group.label]:!v[group.label]}))}>{group.label}<ChevronDown size={12} className={openGroups[group.label]?"":"nx-chevron-closed"}/></button>{(collapsed||openGroups[group.label])&&group.items.map(item=>{const Icon=item.icon;return <button key={item.id} className={"nx-nav-item "+(selected===item.id?"is-active":"")} title={item.label} onClick={()=>navigate(item.id)}><Icon size={17}/><span>{item.label}</span></button>})}</div>)}</nav>
-      <div className="nx-sidebar-bottom"><div className="nx-mode-card"><div className="nx-mode-dot"/><div><strong>SHADOW MODE</strong><span>Customer writes disabled</span></div><ShieldCheck size={16}/></div><button className="nx-nav-item" onClick={()=>setHelpOpen(v=>!v)}><CircleHelp size={17}/><span>Help & documentation</span></button><button className="nx-profile" onClick={onAccess}><div className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</div><div><strong>{managed?.role?.replaceAll("_"," ")||me?.role||"Member"}</strong><span>{managed?.actor||me?.actor||"Signed-in user"}</span></div><ChevronDown size={14}/></button></div>
+      <div className="nx-sidebar-bottom"><div className="nx-mode-card"><div className="nx-mode-dot"/><div><strong>{me?.synthetic?"SYNTHETIC PILOT":"SHADOW MODE"}</strong><span>Customer writes disabled</span></div><ShieldCheck size={16}/></div><button className="nx-nav-item" onClick={()=>setHelpOpen(v=>!v)}><CircleHelp size={17}/><span>Help & documentation</span></button><button className="nx-profile" onClick={onAccess}><div className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</div><div><strong>{managed?.role?.replaceAll("_"," ")||me?.role||"Member"}</strong><span>{managed?.actor||me?.actor||"Signed-in user"}</span></div><ChevronDown size={14}/></button></div>
     </aside>
     <main className="nx-main">
-      <header className="nx-topbar"><div className="nx-topbar-left"><button className="nx-icon-button nx-mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={18}/></button><div className="nx-breadcrumb"><span>{org}</span><ChevronRight size={13}/><strong>{routeTitle}</strong></div></div><div className="nx-topbar-actions"><button className="nx-search-trigger" onClick={()=>setPalette(true)}><Search size={15}/><span>Search Nexus</span><kbd>⌘ K</kbd></button><button className="nx-icon-button" onClick={()=>setTheme(t=>t==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button className="nx-user-button" onClick={onAccess}><span className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</span><ChevronDown size={13}/></button><button className="nx-icon-button" onClick={onLogout} aria-label="Sign out"><X size={17}/></button></div></header>
+      <header className="nx-topbar"><div className="nx-topbar-left"><button className="nx-icon-button nx-mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="Open navigation"><Menu size={18}/></button><div className="nx-breadcrumb"><span>{org}</span><ChevronRight size={13}/><strong>{routeTitle}</strong></div></div><div className="nx-topbar-actions"><button className="nx-search-trigger" onClick={()=>{setFilter("");setActiveIndex(0);setPalette(true)}}><Search size={15}/><span>Search Nexus</span><kbd>⌘ K</kbd></button><button className="nx-icon-button" onClick={()=>setTheme(t=>t==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button className="nx-user-button" onClick={onAccess}><span className="nx-profile-avatar">{(managed?.actor||me?.actor||"N").slice(0,1).toUpperCase()}</span><ChevronDown size={13}/></button><button className="nx-icon-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17}/></button></div></header>
       <div className="nx-environment-bar"><span className="nx-env-label"><span className="nx-dot"/>{me?.synthetic?"SYNTHETIC ENVIRONMENT":"READ-ONLY SHADOW"}</span><span>Project <b>{scope?.project?.slice(0,8)||"Not selected"}</b></span><span>Environment <b>{scope?.environment?.slice(0,8)||"Not selected"}</b></span><span className="nx-env-lock"><Shield size={13}/> No customer writes · External inference off</span></div>
       <section className="nx-content">{["overview","missions","attention","shadow-review","mission-workspace"].includes(page)?children:<ModulePage page={page}/>}</section>
     </main>
-    {palette&&<div className="nx-palette-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setPalette(false)}}><section className="nx-command-palette" role="dialog" aria-modal="true" aria-label="Search Nexus"><div className="nx-palette-input"><Search size={18}/><input autoFocus value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Jump to a page or workspace feature"/><kbd>ESC</kbd></div><div className="nx-palette-list">{visibleCommands.map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>{navigate(item.id);setFilter("");setPalette(false)}}><Icon size={16}/><span>{item.label}</span><small>{groups.find(g=>g.items.some(x=>x.id===item.id))?.label}</small><ChevronRight size={14}/></button>})}{!visibleCommands.length&&<p>No matching pages.</p>}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd> Browse</span><span><kbd>↵</kbd> Open</span></footer></section></div>}
+    {palette&&<div className="nx-palette-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setPalette(false)}}><section className="nx-command-palette" role="dialog" aria-modal="true" aria-label="Search Nexus"><div className="nx-palette-input"><Search size={18}/><input autoFocus value={filter} onChange={e=>{setFilter(e.target.value);setActiveIndex(0)}} placeholder="Jump to a page or workspace feature"/><kbd>ESC</kbd></div><div className="nx-palette-list">{visibleCommands.map((item,index)=>{const Icon=item.icon;return <button key={item.id} className={index===activeIndex?"is-current":""} onMouseEnter={()=>setActiveIndex(index)} onClick={()=>chooseCommand(item.id)}><Icon size={16}/><span>{item.label}</span><small>{groups.find(g=>g.items.some(x=>x.id===item.id))?.label}</small><ChevronRight size={14}/></button>})}{!visibleCommands.length&&<p>No matching pages.</p>}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd> Browse</span><span><kbd>↵</kbd> Open</span></footer></section></div>}
     {helpOpen&&<div className="nx-help-popover"><strong>Nexus support</strong><p>Mission operations remain governed by server-side identity and policy. Documentation and live support links will be connected here.</p><button onClick={()=>setHelpOpen(false)}>Close</button></div>}
   </div>;
 }
