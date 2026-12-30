@@ -64,6 +64,32 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
         live = os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1"
         if not live:
 
+            @app.post("/fixture/p6/{phase}")
+            async def refresh_fixture(phase: str):
+                import httpx
+
+                from nexus.integrations import tick
+
+                site = cfg.realms[0].sites[0]
+                if phase == "drift":
+                    fixture.revision = "7" * 40
+                    raw, headers = fixture.hook()
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app), base_url=origin
+                    ) as sender:
+                        res = await sender.post(
+                            "/hooks/github/" + str(site.binding_id),
+                            content=raw,
+                            headers=headers,
+                        )
+                        assert res.json() == {"status": "queued"}
+                async with asyncio.timeout(26):
+                    while True:
+                        outcome = await tick(pool, site)
+                        if outcome:
+                            return outcome
+                        await asyncio.sleep(0.4)
+
             @app.get("/fixture/p5")
             async def fixture_proof():
                 async with scoped(pool, cfg.realms[0]) as db:
@@ -79,7 +105,7 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                         "subject": role,
                         "digest": "sha256:" + letter * 64,
                         "timestamp": int(time.time()),
-                        "deployment": "stage-42" if runtime else None,
+                        "deployment": "github:42" if runtime else None,
                         "healthy": True if runtime else None,
                     }
                     signed = sign(

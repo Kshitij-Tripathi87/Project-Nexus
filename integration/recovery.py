@@ -14,6 +14,7 @@ TABLES = (
     "trace_reviews",
     "missions",
     "delivery",
+    "integration_events",
     "plans",
     "events",
     "outbox",

@@ -40,6 +40,11 @@ def contracts():
             "NexusSession": {"type": "apiKey", "in": "cookie", "name": COOKIE},
             "NexusCSRF": {"type": "apiKey", "in": "header", "name": "X-Nexus-CSRF"},
             "DirectoryBearer": {"type": "http", "scheme": "bearer"},
+            "GitHubSignature": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Hub-Signature-256",
+            },
         }
     )
     api["paths"].update(managed["paths"])
@@ -48,6 +53,8 @@ def contracts():
             security = {"NexusSession": [], "NexusCSRF": []}
             if path.startswith("/nexus/"):
                 operation["security"].append(security)
+            elif path.startswith("/hooks/"):
+                operation["security"] = [{"GitHubSignature": []}]
             elif path.startswith("/scim/"):
                 operation["security"] = [{"DirectoryBearer": []}]
             elif path.startswith("/identity/") and not path.startswith(

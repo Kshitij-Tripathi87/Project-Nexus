@@ -471,7 +471,7 @@ export default function Assurance({ request, page, me, anchor, navigate }) {
                       <div>
                         {date(x.at)}
                         <small title={x.actor}>
-                          {me.actor === x.actor ? "You" : x.actor}
+                          {me.actor === x.actor ? "You" : x.actor || "Integration service"}
                         </small>
                       </div>
                       <Badge value={x.outcome} />

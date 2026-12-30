@@ -1,0 +1,90 @@
+.nh .nh-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 20px 0;
+}
+.nh-stages > div {
+  padding: 0 20px;
+  border-left: 1px solid var(--nx-line);
+  display: grid;
+  gap: 8px;
+}
+.nh-stages > div:first-child {
+  border: 0;
+}
+.nh-stages strong {
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.nh-stages small,
+.nh-title,
+.nh-warn,
+.nh a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nh .gv-grid {
+  margin-top: 18px;
+}
+.nh .gv-block p {
+  color: var(--nx-sub);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 10px 0 16px;
+}
+.nh a,
+.nh-stages svg,
+.nh-title svg {
+  color: var(--nx-accent);
+}
+.nh h3:not(:first-child) {
+  margin-top: 22px;
+}
+.nh code {
+  display: block;
+  white-space: normal;
+  padding: 12px;
+  border-radius: 7px;
+  background: var(--nx-panel-2);
+  font-size: 12px;
+}
+.nh-warn,
+.nh .gv-badge.revision_changed {
+  color: #d7973c;
+}
+.nh .gv-badge.verified,
+.nh .gv-badge.aligned {
+  color: #42b88a;
+}
+.nh .gv-head {
+  flex-wrap: wrap;
+}
+.nh .gv-head button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+@media (max-width: 1050px) {
+  .nh .nh-stages {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 20px;
+  }
+  .nh .gv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 550px) {
+  .nh .nh-stages > div {
+    padding: 0 10px;
+  }
+  .nh .gv-row {
+    flex-wrap: wrap;
+  }
+  .nh .gv-field strong {
+    max-width: 50%;
+  }
+  .nh .nh-title h2 {
+    font-size: 14px;
+  }
+}

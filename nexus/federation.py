@@ -34,7 +34,23 @@ def secure_url(value):
     return value
 
 
+class GitHubApp(Strict):
+    app_id: int = Field(gt=0, strict=True)
+    installation_id: int | None = Field(default=None, gt=0, strict=True)
+    slug: str = Field(pattern="^[a-z0-9][a-z0-9-]{0,79}$")
+    environment: Name
+    interval: int = Field(default=300, ge=60, le=3600)
+
+
 class Site(Config):
+    github_app: GitHubApp | None = None
+
+    @model_validator(mode="after")
+    def pin(self):
+        if self.github_app and (not self.github or self.github.token_env):
+            raise ValueError("App requires pinned source without static token")
+        return self
+
     workspace_name: Name
     project_name: Name
     environment_name: Name
@@ -95,6 +111,8 @@ class Managed(Strict):
         ):
             raise ValueError("Dedicated OIDC credential required")
         sites = [s for r in self.realms for s in r.sites]
+        if len({s.binding_id for s in sites}) != len(sites):
+            raise ValueError("Duplicate webhook route")
         if len({s.engine_prefix for s in sites}) != len(sites) or len(
             {(s.scope.tenant, s.scope.environment) for s in sites}
         ) != len(sites):

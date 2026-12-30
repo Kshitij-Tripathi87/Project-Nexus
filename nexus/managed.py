@@ -574,5 +574,8 @@ def managed_api(
             return
         await child(scope, receive, send)
 
+    from nexus.integrations import hooks
+
+    hooks(app, config, pool)
     app.mount("/", mission)
     return app
