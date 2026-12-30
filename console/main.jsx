@@ -21,6 +21,8 @@ import "./style.css";
 import Demo from "./demo";
 import Identity from "./identity";
 import History, {initialHistory} from "./history";
+import NexusWorkspace from "./workspace";
+import "./workspace.css";
 
 function recoveryKey(me) {
   const s = me.scope;
@@ -304,7 +306,7 @@ function Console({managed,onAccess,onLogout,expired}) {
   const [me, setMe] = useState(null),
     [rows, setRows] = useState([]),
     [health, setHealth] = useState({});
-  const [tab, setTab] = useState(1),
+  const [tab, setTab] = useState(0),
     [query, setQuery] = useState(""),
     [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false),
@@ -441,8 +443,20 @@ function Console({managed,onAccess,onLogout,expired}) {
   function open(id, target = tab) {
     run(async () => {
       await load(id, target);
+      setWorkspacePage(id ? "mission-workspace" : ({0:"overview",1:"missions",2:"attention",3:"shadow-review"})[target] || "missions");
       window.scrollTo(0, 0);
     });
+  }
+  function navigateWorkspace(page) {
+    const target = ({overview:0,missions:1,attention:2,"shadow-review":3})[page];
+    setQuery("");
+    if (target !== undefined) {
+      setTab(target);
+      open(undefined, target);
+    } else {
+      setFocus(null);
+      setWorkspacePage(page);
+    }
   }
   function review(decision) {
     run(async () => {
@@ -618,6 +632,14 @@ function Console({managed,onAccess,onLogout,expired}) {
   const write = (managed ? me.role==="engineer" : me.role !== "reader") && me.enabled;
   const perms = focus?.workflow.permissions;
   return (
+    <NexusWorkspace
+      me={me}
+      managed={managed}
+      page={workspacePage}
+      onNavigate={navigateWorkspace}
+      onAccess={onAccess || (() => setWorkspacePage("team"))}
+      onLogout={managed ? onLogout : logout}
+    >
     <div className="shell">
       <aside>
         <Brand />
@@ -963,6 +985,7 @@ function Console({managed,onAccess,onLogout,expired}) {
         />
       )}
     </div>
+    </NexusWorkspace>
   );
 }
 createRoot(document.getElementById("root")).render(<Identity Console={Console} Brand={Brand} />);
