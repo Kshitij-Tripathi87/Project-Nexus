@@ -66,7 +66,7 @@ try {
   );
   await page.screenshot({ path: ".engines/mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 940 });
-  await page.locator("nav").getByText("Overview").click();
+  await page.locator("nav").getByText("Command Center").click();
   await page.getByText("Mission history").waitFor();
   await page.screenshot({ path: ".engines/overview.png" });
   await page.route("**/nexus/v1/missions?*", (r) => r.abort());
@@ -132,7 +132,7 @@ try {
     await decide("Accept plan");
     await page.getByRole("heading", {name:"Engine observations", exact:true}).waitFor({ timeout: 30000 });
   }
-  await page.locator("nav").getByText("Approval inbox").click();
+  await page.locator("nav").getByText("Shadow review").click();
   await page.locator(".missionRow").first().waitFor();
   await page.screenshot({path:".engines/inbox.png", fullPage:true});
   assert.deepEqual(await page.locator(".missionRow strong").allTextContents(), [

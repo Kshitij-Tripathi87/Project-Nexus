@@ -32,7 +32,7 @@ function recoveryKey(me) {
 const label = (value) => value.replaceAll("_", " ");
 const date = (value) => new Date(value).toLocaleString();
 const short = (id) => id.slice(0, 8);
-const names = ["Overview", "All missions", "Needs attention", "Approval inbox"];
+const names = ["Command Center", "All missions", "Needs attention", "Shadow review"];
 const actions = {
   investigation: "Link GitHub evidence",
   create: "New mission",
