@@ -86,26 +86,64 @@ function Identifier({ value }) {
 function Assurance({ assessment, expired }) {
   const regression = assessment.regression;
   const provider = assessment.provider_status;
+  const [detail, setDetail] = useState(null);
+  const qualified = !expired && assessment.qa === "passed";
+  const rows = [
+    [
+      FileCheck2,
+      "Regression suite",
+      regression ? regression.passed + " tests passed" : "Report required",
+      regression
+        ? "Signed · " + short(regression.report)
+        : "Awaiting a signed result",
+      !!regression && !expired,
+      "A passing suite covers the checks in its report. The reviewed test plan must also cover the defect before Nexus can confirm a fix.",
+    ],
+    [
+      GitBranch,
+      "Deployment provider",
+      expired
+        ? "Observation expired"
+        : provider
+          ? "GitHub confirmed"
+          : "Unconfirmed",
+      provider
+        ? provider.environment + " · " + provider.deployment_id
+        : "Awaiting rollout evidence",
+      !!provider && !expired,
+      "A matching runtime digest identifies the measured package. Confirming deployment also requires the expected GitHub App, environment and latest successful deployment status.",
+    ],
+    [
+      ShieldCheck,
+      "Fix assurance",
+      qualified
+        ? "Plan regression passed"
+        : expired
+          ? "Refresh required"
+          : "Independent QA unproven",
+      qualified ? "Pinned suite and revision" : "Defect coverage pending",
+      qualified,
+      "Each response records feedback only. Shadow mode prevents execution even when every check passes.",
+    ],
+  ];
   return (
     <section className="ix-assurance" aria-label="Verification status">
-      <div>
-        <FileCheck2 />
-        <span>Regression suite</span>
-        <strong>{regression ? regression.passed + " tests passed" : "Report required"}</strong>
-        <small>{regression ? "Signed report · " + short(regression.report) : "Awaiting signed results"}</small>
-      </div>
-      <div>
-        <GitBranch />
-        <span>Deployment provider</span>
-        <strong>{expired ? "Observation expired" : provider ? "GitHub confirmed" : "Unconfirmed"}</strong>
-        <small>{provider ? provider.environment + " · " + provider.deployment_id : "External evidence required"}</small>
-      </div>
-      <div>
-        <ShieldCheck />
-        <span>Fix assurance</span>
-        <strong>{assessment.qa === "passed" ? "Plan regression passed" : "Independent QA unproven"}</strong>
-        <small>{assessment.qa === "passed" ? "Pinned suite and revision" : "Defect-specific evidence required"}</small>
-      </div>
+      {rows.map(([Icon, label, title, caption, ok], index) => (
+        <button
+          key={label}
+          type="button"
+          className={ok ? "verified" : "pending"}
+          aria-expanded={detail === index}
+          onClick={() => setDetail(detail === index ? null : index)}
+        >
+          <Icon aria-hidden="true" />
+          <span>{label}</span>
+          <strong>{title}</strong>
+          <small>{caption}</small>
+          <ChevronRight className="ix-chevron" aria-hidden="true" />
+        </button>
+      ))}
+      {detail !== null && <p role="status">{rows[detail][5]}</p>}
     </section>
   );
 }
@@ -490,8 +528,12 @@ export default function Incident({
                 [
                   FileCheck2,
                   "Regression evidence",
-                  a.regression ? "Signed suite results" : "Independent QA unproven",
-                  a.regression ? "Tested revision · " + short(a.tested_sha) : "Awaiting a trusted report",
+                  a.regression
+                    ? "Signed suite results"
+                    : "Independent QA unproven",
+                  a.regression
+                    ? "Tested revision · " + short(a.tested_sha)
+                    : "Awaiting a trusted report",
                   false,
                 ],
               ]}
@@ -572,7 +614,11 @@ export default function Incident({
                   FileCheck2,
                   "Independent regression",
                   words(a.qa),
-                  a.qa === "passed" ? "Pinned regression suite" : a.regression ? "Suite coverage requires review" : "No trusted QA report",
+                  a.qa === "passed"
+                    ? "Pinned regression suite"
+                    : a.regression
+                      ? "Suite coverage requires review"
+                      : "No trusted QA report",
                   a.qa === "passed",
                 ],
               ]}
@@ -665,7 +711,10 @@ export default function Incident({
                 ["Build digest", d?.build?.digest],
                 ["Runtime digest", d?.runtime?.digest],
                 ["Deployment", d?.runtime?.deployment],
-                ["Provider status", deliveryExpired ? "Expired" : words(a.provider_verification)],
+                [
+                  "Provider status",
+                  deliveryExpired ? "Expired" : words(a.provider_verification),
+                ],
                 ["GitHub status ID", a.provider_status?.status_id],
                 [
                   "Health",

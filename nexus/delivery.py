@@ -108,6 +108,12 @@ def deployment_status(source, body, deployment, status, now):
         or not expected
         or not body.runtime
         or not body.deployment_id
+        or not body.build
+        or body.runtime.healthy is not True
+        or body.runtime.digest != body.build.digest
+        or type(status.get("id")) is not int
+        or not 0 < status["id"] <= 9007199254740991
+        or type(deployment.get("id")) is not int
         or deployment["id"] != body.deployment_id
         or body.runtime.deployment != str(body.deployment_id)
         or deployment["sha"] != body.source_sha
@@ -126,7 +132,7 @@ def deployment_status(source, body, deployment, status, now):
     completed = datetime.fromisoformat(status["created_at"])
     if (
         completed.tzinfo is None
-        or not completed.timestamp() <= body.runtime.timestamp <= now
+        or not body.build.timestamp <= completed.timestamp() <= body.runtime.timestamp <= now
     ):
         raise ValueError("Invalid deployment chronology")
     return {
