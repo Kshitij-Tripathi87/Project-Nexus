@@ -133,7 +133,9 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
 
-    prefix = next(p for p in ("p13", "p12", "p10") if any(args.folder.glob(f"{p}-*")))
+    prefix = next(
+        p for p in ("p14", "p13", "p12", "p10") if any(args.folder.glob(f"{p}-*"))
+    )
     current = prefix != "p10"
 
     def read(name):
@@ -153,7 +155,7 @@ if __name__ == "__main__":
         raw = report.read_bytes()
         if "sha256:" + hashlib.sha256(raw).hexdigest() != regression["report"]:
             raise ValueError("Regression report differs from signed digest")
-        if prefix == "p13":
+        if prefix in ("p14", "p13"):
             from integration.tier_stage import BASE, FIX, GREEN, RED, SUITE
 
             proof = regression["routing"]
@@ -167,7 +169,7 @@ if __name__ == "__main__":
                 if proof[key] != expected:
                     raise ValueError("Unexpected application or test revision")
             for label in ("before", "after"):
-                path = args.folder / f"p13-{label}.xml"
+                path = args.folder / f"{prefix}-{label}.xml"
                 if (
                     path.stat().st_size > 4_194_304
                     or hashlib.sha256(path.read_bytes()).hexdigest()
@@ -199,11 +201,17 @@ if __name__ == "__main__":
         (args.folder / f"{prefix}-public.hex").read_text().strip(),
         read("delivery")["provider"],
     )
-    if prefix == "p13":
+    if prefix in ("p14", "p13"):
         verified["synthetic_routing"] = {
             "failed_before": proof["failed_case"],
             "passed_after": proof["passed"],
             "staging": proof["target"],
             "fixed_commit": proof["fixed_commit"],
         }
+    if prefix == "p14":
+        from integration.external_staging import verify as verify_external
+
+        if proof["external"] != verify_external(args.folder):
+            raise ValueError("External deployment evidence differs from signed report")
+        verified["external_staging"] = proof["external"]
     print(encode(verified))

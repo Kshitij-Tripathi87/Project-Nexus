@@ -28,7 +28,7 @@ try {
       name,
     );
     await page.screenshot({
-      path: ".engines/p13-" + name + ".png",
+      path: ".engines/p14-" + name + ".png",
       fullPage: true,
       animations: "disabled",
     });
@@ -58,7 +58,7 @@ try {
   const proof = page.getByRole("region", { name: "Support-tier regression" });
   await proof.getByText("8 of 8 passed").waitFor();
   await proof.getByText("1 failed · 7 passed").waitFor();
-  await proof.getByText("Package matched").waitFor();
+  await proof.getByText("AWS package matched · v1").waitFor();
   assert.equal(
     await proof
       .locator(".tier-heading")
@@ -66,10 +66,10 @@ try {
     "rgba(0, 0, 0, 0)",
   );
   await shot("overview");
-  await verification.getByText("Deployment provider").click();
+  await verification.getByText("Workflo deployment provider").click();
   await verification.getByRole("status").waitFor();
   await shot("assurance");
-  await verification.getByText("Deployment provider").click();
+  await verification.getByText("Workflo deployment provider").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile-overview");
   await page.setViewportSize({ width: 1480, height: 1000 });

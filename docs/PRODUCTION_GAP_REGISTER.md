@@ -105,3 +105,7 @@ Preserve P11 at 16dd527 and the [P12 evidence boundaries](../integration/P12-qua
 ## P13 · 31 December 2026
 
 Preserve P12 at 36bd413 and both pinned app commits in [P13 qualification](../integration/P13-qualification.md). Native Workflo probes and loopback staging cover active Pro routing. Handrail remains read-only. Independent external deployment, key custody, enterprise identity, independent review and Gate B remain outstanding. Production NO-GO.
+
+## P14 · 31 December 2026
+
+Preserve P13 and both app commits. [P14 qualification](../integration/P14-qualification.md) adds a private immutable AWS staging version with independently fetched package and invocation evidence. Same-account observation does not establish independently administered trust. Workflo service deployment, enterprise identity, external review, independently managed signing and Firecracker/KVM Gate B remain open. Shadow only. Production NO-GO.

@@ -311,7 +311,7 @@ def summarize(reports, suite, case):
     reports.append(case)
     suite += (ROOT / "integration/revision_regression.py").read_bytes()
     raw = encode(reports).encode()
-    (OUT / "p13-workflo.json").write_bytes(raw)
+    (OUT / "p14-workflo.json").write_bytes(raw)
     return {
         "passed": len(reports),
         "report": "sha256:" + hashlib.sha256(raw).hexdigest(),
@@ -432,7 +432,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         worker_id=c.actor,
         grants=grants,
         binding_id=bid,
-        signing_id="p13-disposable",
+        signing_id="p14-disposable",
         dispatch_public_hex=public(signer),
         policy=policy,
         github=github,
@@ -508,7 +508,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             results = response.raise_for_status().json()
             if not isinstance(results, list) or len(results) > 1:
                 raise ValueError("Invalid deployment lookup")
-            (OUT / "p13-discovery.json").write_text(
+            (OUT / "p14-discovery.json").write_text(
                 encode(
                     {
                         "repository": REPO,
@@ -588,7 +588,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         )
         a = await request(root + "/assessment")
         assert a["record_set"]["counts"]["pending"] == 5
-        print("P13 six native previews, five review slots", flush=True)
+        print("P14 six native previews, five review slots", flush=True)
         await request(
             root + "/records",
             {"action": "agree", "slot": 1, "facts_digest": a["facts_digest"]},
@@ -616,7 +616,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         assert checked["source"] == SHA
         assert a["regression"]["report"] == regression["report"]
         assert a["provider_verification"] == "unproven"
-        (OUT / "p13-graph.json").write_text(encode(graph))
+        (OUT / "p14-graph.json").write_text(encode(graph))
         end = verify_records(packet, signer.public_key(), a["identity"])
         assert end["record_set"]["counts"]["agree"] == 5
         assert not end["execution_allowed"] and end["qa"] == "unproven"
@@ -624,13 +624,13 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             end["inspection_digest"] == a["inspection_digest"]
             and end["comparison"] == "matched"
         )
-        (OUT / "p13-journal.json").write_text(encode(packet))
-        (OUT / "p13-public.hex").write_text(public(signer))
-        (OUT / "p13-context.json").write_text(encode(a["identity"]))
-        (OUT / "p13-delivery.json").write_text(
+        (OUT / "p14-journal.json").write_text(encode(packet))
+        (OUT / "p14-public.hex").write_text(public(signer))
+        (OUT / "p14-context.json").write_text(encode(a["identity"]))
+        (OUT / "p14-delivery.json").write_text(
             encode({"delivery": delivered, "provider": github.model_dump()})
         )
-        print("P13 authenticated native journey passed", flush=True)
+        print("P14 authenticated native journey passed", flush=True)
 
 
 async def browse(url, tokens, mid):
@@ -659,5 +659,14 @@ if __name__ == "__main__":
 
     if not __debug__:
         raise RuntimeError("Qualification requires Python assertions")
-    with stage(TMP, OUT) as routing:
+    from shutil import copyfile
+
+    from integration.external_staging import verify as verify_external
+
+    source = Path(os.environ["NEXUS_EXTERNAL_STAGE_EVIDENCE"])
+    external = verify_external(source, now=int(time.time()))
+    for name in ("p14-external.json", "p14-observed.zip"):
+        copyfile(source / name, OUT / name)
+    with stage(TMP, OUT, prefix="p14") as routing:
+        routing.update(target="aws_lambda", external=external)
         asyncio.run(main(routing))

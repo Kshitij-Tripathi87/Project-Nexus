@@ -231,3 +231,48 @@ def test_tier_rehearsal_cannot_reuse_a_revision_or_change_environment():
     ):
         with pytest.raises(ValueError):
             TierRehearsal.model_validate({**facts, key: value})
+
+
+def test_external_stage_cannot_be_claimed_with_missing_or_unbounded_evidence():
+    from nexus.delivery import ExternalStage, TierRehearsal
+
+    facts = {
+        "function": "nexus-p14-staging-abcdef01",
+        "version": "1",
+        "region": "ap-south-1",
+        "package_digest": "a" * 64,
+        "report_digest": "b" * 64,
+        "observed_at": 100,
+        "checks": 9,
+    }
+    proof = ExternalStage.model_validate(facts)
+    for key, value in (
+        ("version", "$LATEST"),
+        ("region", "us-east-1"),
+        ("checks", 8),
+        ("function", "other"),
+        ("report_digest", "invalid"),
+    ):
+        with pytest.raises(ValueError):
+            ExternalStage.model_validate({**facts, key: value})
+    route = {
+        "base_commit": "1" * 64,
+        "fixed_commit": "2" * 64,
+        "before_digest": "3" * 64,
+        "staged_digest": "4" * 64,
+        "test_digest": "5" * 64,
+        "before_report": "6" * 64,
+        "after_report": "7" * 64,
+        "failed_case": "test_active_pro",
+        "passed": 8,
+        "target": "aws_lambda",
+        "before": "standard",
+        "after": "priority",
+    }
+    TierRehearsal.model_validate({**route, "external": proof.model_dump()})
+    with pytest.raises(ValueError):
+        TierRehearsal.model_validate(route)
+    with pytest.raises(ValueError):
+        TierRehearsal.model_validate(
+            {**route, "target": "loopback", "external": proof.model_dump()}
+        )
