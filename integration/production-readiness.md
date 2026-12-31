@@ -165,3 +165,7 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 ## P18 · NO-GO
 
 [Hardware check and archive replay](p18/README.md). No guest boot or new end-to-end mission. Shadow restrictions unchanged.
+
+## P19 · NO-GO
+
+[Private host preparation](p19/README.md). No stack deployed. Gate B unqualified and isolated change generation blocked.
