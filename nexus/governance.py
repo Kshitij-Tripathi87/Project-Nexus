@@ -501,3 +501,4 @@ def install_governance(
     install_delivery(
         api, prefix, config, identity, result, Problem, access, signer, synthetic
     )
+    return access

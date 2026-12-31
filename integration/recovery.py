@@ -19,6 +19,7 @@ TABLES = (
     "candidates",
     "delivery_gaps",
     "plans",
+    "shadow_records",
     "events",
     "outbox",
     "observations",

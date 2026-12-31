@@ -12,10 +12,14 @@ from pydantic import BaseModel, Field
 from nexus.canonical import digest, encode
 from nexus.delivery import source_pin
 from nexus.integrations import pins
+from nexus.records import summarize
 
 SQL = """
 SELECT m.id,m.version,m.state,p.digest,p.revision,p.body,p.expires_at,
  statement_timestamp() AS evaluated,o.result,
+ (SELECT jsonb_agg(t.body ORDER BY t.slot) FROM
+   (SELECT DISTINCT ON(slot) slot,body FROM nexus.shadow_records WHERE tenant=m.tenant AND binding=m.binding
+    AND mission=m.id AND plan_revision=p.revision ORDER BY slot,revision DESC) t) AS items,
  gap.recorded_at AS failed_at,d.id AS delivery_id,d.observed_at,d.body AS delivery,d.plan_digest,d.mission_version,
  c.body AS candidate,h.body AS health,h.id AS check_id,h.recorded_at AS checked,
  f.detail AS feedback,f.seq,f.created_at,f.actor,
@@ -311,6 +315,40 @@ def project(cfg, r):
             ),
         )
     )
+    facts["source_count"] = len(getattr(cfg, "review_sources", [])) if compatible else 0
+    records = summarize(cfg, facts, r.get("items"), now)
+    if records:
+        facts["record_set"] = records
+        counts = records["counts"]
+        facts["blockers"] = [
+            b
+            for b in facts["blockers"]
+            if b not in ("preview_missing", "feedback_pending", "stale_preview")
+        ]
+        if counts["stale"] or counts["pending"] or counts["disagree"]:
+            blocker, step, role = (
+                ("stale_records", "refresh_record", "engineer")
+                if counts["stale"]
+                else (
+                    ("record_disagreement", "inspect_feedback", "engineer")
+                    if counts["disagree"]
+                    else ("records_pending", "review_records", "reviewer")
+                )
+            )
+            facts["blockers"].append(blocker)
+            if not any(
+                b in facts["blockers"]
+                for b in ("cancelled", "needs_human", "open_incident", "plan_expired")
+            ):
+                facts["blockers"].remove(blocker)
+                facts["blockers"].insert(0, blocker)
+                facts.update(next_action=step, required_role=role)
+        elif facts["next_action"] in (
+            "inspect_observation",
+            "review_preview",
+            "refresh_preview",
+        ):
+            facts.update(next_action="inspect_qa_gap", required_role="engineer")
     return {**facts, "facts_digest": digest(facts), "evaluated_at": now.isoformat()}
 
 

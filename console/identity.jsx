@@ -39,7 +39,12 @@ export default function Identity({Console, Brand}) {
         if (!active) return;
         setProviders(available);
         const identity = await request("session");
-        if (active) setAccount(identity);
+        if (active) {
+          const pending=sessionStorage.getItem("nexus-return")
+          sessionStorage.removeItem("nexus-return")
+          if(!location.hash && pending?.startsWith("#page="))history.replaceState(null,"",pending)
+          setAccount(identity)
+        }
       } catch (e) {
         if (!active) return;
         if (e.status === 404) setProviders(null);
@@ -72,7 +77,7 @@ export default function Identity({Console, Brand}) {
       <h1>Organization sign-in</h1>
       {error && <p role="alert">{error}</p>}
       {!providers && !error && <p role="status">Loading access settings...</p>}
-      {providers && <form onSubmit={e=>{e.preventDefault();location.assign("/identity/login/"+e.currentTarget.org.value);}}>
+      {providers && <form onSubmit={e=>{e.preventDefault();sessionStorage.removeItem("nexus-return");if(/^#page=[a-z-]+(&[a-z]+=[a-z0-9_-]+)*$/.test(location.hash)&&location.hash.length<480)sessionStorage.setItem("nexus-return",location.hash);location.assign("/identity/login/"+e.currentTarget.org.value);}}>
         <label>Organization<select name="org">{providers.map(p=><option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
         <button className="primary" disabled={account===undefined}>Continue with SSO</button>
       </form>}

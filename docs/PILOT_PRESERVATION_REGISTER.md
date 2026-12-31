@@ -55,3 +55,7 @@ Preserve newest-first keyset ordering across status changes, scoped cursors, pla
 ## 2026-12-30 mission history compatibility
 
 Keep the original ascending UUID traversal for unversioned clients. All missions selects chronological order explicitly. Preserve immutable first-event dates, undated rows last, scoped search totals, signed exclusive cursors, same-key create recovery, and session clearing on access loss. Review the PostgreSQL and Edge checks in integration/production-readiness.md. The customer path creates a Nexus observation plan only.
+
+## P9 · 31 December 2026 · Shadow only
+
+Baseline 2d02f358112b370f9d58f1e13c816f96fed813aa5208aee24c4e2b5481d86f48. Preserve migration 018, per-record history, actor separation, stale and completed signed sets, restore order and the mission/outbox claim lock. See [P9 qualification](../integration/P9-qualification.md) for reproduction and rollback. Managed multi-record evidence uses provider doubles. Joined native managed acceptance, trusted regression receipts, customer identity qualification, independent review and Gate B remain open. Production NO-GO. No customer writes, autonomous repair or external inference enabled.

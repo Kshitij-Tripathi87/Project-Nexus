@@ -155,7 +155,7 @@ function Assessment({ a, me, request, reload }) {
         <div>
           <small>Record review</small>
           <strong>
-            {a.preview === "missing"
+            {a.record_set ? a.record_set.counts.pending+" pending · "+a.record_set.counts.stale+" stale" : a.preview === "missing"
               ? "No preview"
               : a.preview === "stale"
                 ? "Stale"
@@ -583,7 +583,7 @@ export default function Delivery({ request, page, me, navigate, anchor }) {
             <LockKeyhole size={15} />
             <b>Shadow mode</b>
             <span>{site.environment}</span>
-            <span>No deployments</span>
+            <span>Deployments disabled</span>
             <span>Customer writes off</span>
           </div>
           {!env && (

@@ -83,10 +83,48 @@ class Provider:
         )
 
 
-def native(refs, requests):
+def native(refs, requests, sources=(), fixture=None):
     def reply(req):
         requests.append(req.method)
         assert req.method == "GET"
+        for i, source in enumerate(sources, 1):
+            if req.url.path == "/v1/change-proposals/" + str(source["proposal"]):
+                rev = fixture.versions[i]
+                return httpx.Response(
+                    200,
+                    json={
+                        "proposal": {
+                            "id": str(source["proposal"]),
+                            "tenant_id": str(refs.tenant),
+                            "environment_id": str(refs.environment),
+                            "mode": "shadow",
+                            "status": "PROPOSED",
+                            "revision": rev,
+                            "action_name": "customer.set_support_tier",
+                            "action_version": 1,
+                            "preview_digest": f"{i * 100 + rev:064x}",
+                            "reconciliation_required": False,
+                            "parameters": {
+                                "customer_id": source["customer"],
+                                "support_tier": "priority",
+                            },
+                            "policy_version": 3,
+                            "expires_at": fixture.end,
+                        },
+                        "snapshot": {
+                            "proposal_id": str(source["proposal"]),
+                            "tenant_id": str(refs.tenant),
+                            "row_count": 1,
+                            "created_at": fixture.start,
+                            "redacted_diff": [
+                                {
+                                    "before": {"support_tier": "standard"},
+                                    "after": {"support_tier": "priority"},
+                                }
+                            ],
+                        },
+                    },
+                )
         if req.url.host == "wf":
             return httpx.Response(
                 200,
@@ -146,10 +184,15 @@ async def tenant_pair(monkeypatch, request):
         clients = {}
         signer = ed25519.Ed25519PrivateKey.generate()
         shadow = request.node.name.startswith(
-            ("test_delivery[shadow", "test_managed_browser")
+            ("test_delivery[shadow", "test_managed_browser", "test_record_set")
         )
+        from datetime import UTC, datetime, timedelta
+
         from nexus.engines import ShadowPolicy
 
+        delivery_fixture.versions = {i: 1 for i in range(1, 6)}
+        delivery_fixture.start = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+        delivery_fixture.end = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         realms = []
         requests = []
         for slug in ("red", "blue"):
@@ -157,11 +200,20 @@ async def tenant_pair(monkeypatch, request):
             monkeypatch.setenv(key, "local-test")
             scope = Scope(*(uuid4() for _ in range(4)))
             refs = Binding(**{k: uuid4() for k in Binding.model_fields})
+            sources = (
+                [
+                    {"proposal": uuid4(), "customer": "cus_demo_" + letter}
+                    for letter in "ABCDE"
+                ]
+                if shadow and slug == "red"
+                else []
+            )
             engines = tuple(
                 [
                     await stack.enter_async_context(
                         httpx.AsyncClient(
-                            base_url="https://" + host, transport=native(refs, requests)
+                            base_url="https://" + host,
+                            transport=native(refs, requests, sources, delivery_fixture),
                         )
                     )
                     for host in ("wf", "hr")
@@ -172,6 +224,7 @@ async def tenant_pair(monkeypatch, request):
             worker = uuid4()
             binding = await Coordinator(pool, scope, worker, engines).register(refs)
             site = Site(
+                review_sources=sources,
                 policy=ShadowPolicy(
                     source_commit="a" * 40,
                     customer_id="cus_demo",
@@ -1203,3 +1256,103 @@ async def test_integration_app_response(tenant_pair):
         await collect(db, site, await append(db, site, "check", signal), signal, None)
     assert len((await queue())["items"]) == 2
     assert requests == baseline
+
+
+@pytest.mark.asyncio
+async def test_record_set(tenant_pair):
+    from pydantic import ValidationError
+
+    from nexus.canonical import digest, encode
+
+    _, cfg, login, _, _, requests, _, signer, _, fixture = tenant_pair
+    site = cfg.realms[0].sites[0]
+    for extra in (
+        site.review_sources[:1] * 2,
+        site.review_sources + [site.review_sources[0]],
+    ):
+        with pytest.raises(ValidationError):
+            Site.model_validate({**site.model_dump(), "review_sources": extra})
+    owner = await login("red", "owner-red")
+    await invite(owner, "author", "engineer")
+    await invite(owner, "peer", "reviewer")
+    eng = await login("red", "author")
+    peer = await login("red", "peer")
+    other = await login("blue", "owner-blue")
+
+    async def new():
+        mid = (await create(eng, site.scope, profile="shadow.v1")).json()["data"][
+            "mission_id"
+        ]
+        return MISSIONS + "/" + mid
+
+    root = await new()
+
+    async def facts():
+        return (await eng.get(root + "/assessment")).json()["data"]
+
+    async def post(actor, action, slot=None, status=200, version=None, key=None):
+        a = version or await facts()
+        res = await actor.post(
+            root + "/records",
+            json={"action": action, "slot": slot, "facts_digest": a["facts_digest"]},
+            headers={"Idempotency-Key": key or str(uuid4())},
+        )
+        assert res.status_code == status, res.text
+        return res.json().get("data")
+
+    before = await facts()
+    await post(peer, "attach", status=403)
+    await post(eng, "attach")
+    inbox = "/nexus/v1/record-inbox"
+    assert (await peer.get(inbox)).json()["data"][0]["counts"]["pending"] == 5
+    assert (await other.get(inbox)).json()["data"] == []
+    await post(eng, "agree", 1, 403)
+    await post(peer, "agree", 6, 422)
+    await post(peer, "agree", 1, 409, before)
+    key = str(uuid4())
+    initial = await facts()
+    assert "cus_demo" not in encode(initial)
+    assert await post(peer, "agree", 1, version=initial, key=key) == await post(
+        peer, "agree", 1, version=initial, key=key
+    )
+    await post(peer, "disagree", 1, 409)
+    await post(peer, "agree", 2)
+    fixture.versions[3] += 1
+    assert (await post(peer, "agree", 3))["status"] == "stale"
+    a = await facts()
+    assert a["next_action"] == "refresh_record"
+    assert [x["status"] for x in a["record_set"]["items"]] == [
+        "agree",
+        "agree",
+        "stale",
+        "pending",
+        "pending",
+    ]
+    await post(eng, "refresh", 3)
+    await post(peer, "disagree", 3)
+    await post(peer, "agree", 4)
+    await post(peer, "agree", 5)
+    assert (await other.get(root + "/records/export")).status_code == 404
+    from nexus.audit import verify_records
+
+    packet = (await peer.get(root + "/records/export")).json()["data"]
+    verify_records(packet, signer.public_key(), initial["identity"])
+    with pytest.raises(ValueError):
+        verify_records(packet, signer.public_key(), {})
+
+    signer.public_key().verify(
+        bytes.fromhex(packet.pop("signature")), encode(packet).encode()
+    )
+    assert digest(packet["record"]) == packet[
+        "record_digest"
+    ] and "cus_demo" not in encode(packet)
+    assert len(packet["record"]["history"]) == 12
+    assert (await facts())["record_set"]["counts"] == {
+        "agree": 4,
+        "disagree": 1,
+        "pending": 0,
+        "stale": 0,
+    }
+    root = await new()
+    await post(eng, "attach", status=409)
+    assert (await facts())["record_set"] is None and set(requests) == {"GET"}

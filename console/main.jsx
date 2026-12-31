@@ -23,6 +23,9 @@ import Identity from "./identity";
 import History, {initialHistory} from "./history";
 import NexusWorkspace from "./workspace";
 import "./workspace.css";
+import Incident from "./incident";
+import {locationFor,readRoute,section} from "./routes";
+import "./incident.css";
 
 function recoveryKey(me) {
   const s = me.scope;
@@ -124,7 +127,7 @@ function Investigation({ report, edit, disabled, onEdit }) {
       <h2>Source and deployment</h2>
       {edit && <button disabled={disabled} onClick={onEdit}>Link GitHub evidence</button>}
     </div>
-    {!report ? <p>No revision linked. CI and deployment are unconfirmed.</p> : <>
+    {!report ? <p>No manual attestation linked. See Delivery for provider evidence.</p> : <>
       <p>Human attestation by {report.actor_id} on {date(report.recorded_at)}. Independent verification pending.</p>
       <div className="grid">
         <div><h3>GitHub revision</h3>
@@ -300,15 +303,18 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
   );
 }
 
+function PlanControls({managed,children}){
+  return managed ? <details className="panel ix-controls"><summary>Plan controls &amp; dispatch limits</summary>{children}</details> : children
+}
 function Console({managed,onAccess,onLogout,expired}) {
   const [filters,setFilters] = useState(initialHistory);
   const [refresh,setRefresh] = useState(0);
   const [me, setMe] = useState(null),
     [rows, setRows] = useState([]),
     [health, setHealth] = useState({});
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState(1),
     [query, setQuery] = useState(""),
-    [workspacePage, setWorkspacePage] = useState("overview"),
+    [workspacePage, setWorkspacePage] = useState("missions"),
     [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -317,7 +323,50 @@ function Console({managed,onAccess,onLogout,expired}) {
     pending = useRef(null),
     lock = useRef(false);
   const m = focus?.m;
+  const [view,setView]=useState("overview"),[slot,setSlot]=useState(1),[anchor,setAnchor]=useState("");
+  const epoch=useRef(0)
+  function commitRoute(session,page,id,area="overview",item=1,target="",replace=false,criteria=filters) {
+    const hash=locationFor(session,page,criteria,id,area,item,target)
+    // URLs contain only scope and record identifiers. Never persist incident search text.
+    const state={cursors:criteria.q?[null]:criteria.cursors,actor:session.actor}
+    history[replace||hash===location.hash?"replaceState":"pushState"](state,"",hash)
+    setWorkspacePage(id?"mission-workspace":page)
+    setView(area);setSlot(item);setAnchor(target)
+  }
+  function changeFilters(next){
+    setFilters(next)
+    commitRoute(me,"missions",null,"overview",1,"",true,next)
+  }
+  async function restore(session){
+    ++epoch.current
+    setFocus(null);setAction("");setQuery("");setError("")
+    setWorkspacePage("missions");setTab(1)
+    const r=readRoute(session)
+    const criteria=initialHistory()
+    if(history.state?.actor===session.actor && Array.isArray(history.state.cursors))criteria.cursors=history.state.cursors
+    setFilters(criteria)
+    const idx=section.indexOf(r.page)
+    if(idx>=0){setTab(idx);await load(r.mission,idx)}
+    commitRoute(session,r.page,r.mission,r.view,r.slot,r.anchor,true,criteria)
+  }
+  useEffect(()=>{
+    if(!me||me.demo)return
+    let timer
+    const pop=()=>{
+      epoch.current++
+      setFocus(null);setAction("")
+      clearTimeout(timer)
+      const resume=()=>{if(lock.current)timer=setTimeout(resume,50);else run(()=>restore(me))}
+      resume()
+    }
+    window.addEventListener("popstate",pop)
+    return ()=>{window.removeEventListener("popstate",pop);clearTimeout(timer)}
+  },[me])
+  function inspect(area,item=slot){
+    commitRoute(me,section[tab],m.mission_id,area,item)
+  }
   function logout() {
+    ++epoch.current;
     if (managed) return expired();
     token.current = "";
     history.replaceState(null,"",location.pathname + location.search);
@@ -399,6 +448,7 @@ function Console({managed,onAccess,onLogout,expired}) {
     return items;
   }
   async function load(id, target = tab) {
+    const current=epoch.current;
     if (target !== 1) setRows(await pages("missions"));
     if (!id) {
       setFocus(null);
@@ -416,6 +466,7 @@ function Console({managed,onAccess,onLogout,expired}) {
         mission.version === workflow.projection_version &&
         mission.version === events.length
       ) {
+        if(current!==epoch.current) throw Error("Navigation changed");
         setFocus({ m: mission, workflow, events });
         return;
       }
@@ -444,11 +495,22 @@ function Console({managed,onAccess,onLogout,expired}) {
   function open(id, target = tab) {
     run(async () => {
       await load(id, target);
-      setWorkspacePage(id ? "mission-workspace" : ({0:"overview",1:"missions",2:"attention",3:"shadow-review"})[target] || "missions");
+      setTab(target)
+      const same=id && id===m?.mission_id
+      commitRoute(me,section[target],id,same?view:"overview",same?slot:1)
       window.scrollTo(0, 0);
     });
   }
-  function navigateWorkspace(page) {
+  function navigateWorkspace(page,targetId="") {
+    if(lock.current)return;
+    if(page==="review-set"){
+      run(async()=>{
+        await load(targetId,1)
+        setTab(1)
+        commitRoute(me,"missions",targetId,"records")
+      })
+      return
+    }
     const target = ({overview:0,missions:1,attention:2,"shadow-review":3})[page];
     setQuery("");
     if (target !== undefined) {
@@ -457,7 +519,7 @@ function Console({managed,onAccess,onLogout,expired}) {
     } else {
       setFocus(null);
       setAction("");
-      setWorkspacePage(page);
+      commitRoute(me,page,null,"overview",1,targetId);
     }
   }
   function review(decision) {
@@ -508,7 +570,7 @@ function Console({managed,onAccess,onLogout,expired}) {
         if (prior) {
           const existing = await request("missions/intake", {headers:{"Idempotency-Key":prior}});
           if (existing.data) {
-            await load(existing.data.mission_id);
+            await load(existing.data.mission_id,1);setTab(1);commitRoute(me,"missions",existing.data.mission_id);
             sessionStorage.removeItem(storage);
             pending.current = null;
             setAction("");
@@ -540,7 +602,7 @@ function Console({managed,onAccess,onLogout,expired}) {
         result = await submit();
       }
       await load(result.data.mission_id);
-      if (create) sessionStorage.removeItem(recoveryKey(me));
+      if (create) {setTab(1);commitRoute(me,"missions",result.data.mission_id);sessionStorage.removeItem(recoveryKey(me));}
       pending.current = null;
       setAction("");
     });
@@ -570,12 +632,12 @@ function Console({managed,onAccess,onLogout,expired}) {
       if (key) {
         const recovered=await request("missions/intake",{headers:{"Idempotency-Key":key}});
         if (recovered.data) {
-          await load(recovered.data.mission_id,1);
+          await load(recovered.data.mission_id,1);setTab(1);commitRoute(session,"missions",recovered.data.mission_id);
           sessionStorage.removeItem(storage);
           restored = true;
         }
       }
-      if (!restored) await load(undefined,0);
+      if (!restored) await restore(session);
     });
   },[managed]);
   if (!me && managed) return <main className="signin"><section className="panel">
@@ -601,12 +663,12 @@ function Console({managed,onAccess,onLogout,expired}) {
                 if (key) {
                   const recovered = await request("missions/intake",{headers:{"Idempotency-Key":key}});
                   if (recovered.data) {
-                    await load(recovered.data.mission_id,1);
+                    await load(recovered.data.mission_id,1);setTab(1);commitRoute(session,"missions",recovered.data.mission_id);
                     sessionStorage.removeItem(storage);
                     restored = true;
                   }
                 }
-                if (!restored) await load(undefined,0);
+                if (!restored) await restore(session);
               }
             });
           }}
@@ -645,6 +707,7 @@ function Console({managed,onAccess,onLogout,expired}) {
       request={request}
       me={me}
       managed={managed}
+      anchor={anchor}
       page={workspacePage}
       onNavigate={navigateWorkspace}
       onAccess={onAccess || (() => setWorkspacePage("team"))}
@@ -721,7 +784,7 @@ function Console({managed,onAccess,onLogout,expired}) {
               {m ? (
                 <button disabled={busy || !!error} onClick={download}>
                   <Download />
-                  Export evidence
+                  {managed ? 'Export mission v1' : 'Export evidence'}
                 </button>
               ) : (
                 write && tab !== 3 && (
@@ -741,7 +804,7 @@ function Console({managed,onAccess,onLogout,expired}) {
             <p role="alert">{error} Displayed data may be stale.</p>
           )}
           {!m && tab === 1 ? (
-            <History {...{request, filters, setFilters, refresh, open, busy, me, State}}
+            <History setFilters={changeFilters} {...{request, filters, refresh, open, busy, me, State}}
               paused={!!action || busy} />
           ) : !m ? (
             <>
@@ -852,7 +915,9 @@ function Console({managed,onAccess,onLogout,expired}) {
             </>
           ) : (
             <>
-              <div className="row context">
+              {tab!==3 && <Incident key={m.mission_id} {...{me,m,managed,request,view,slot,inspect,busy,navigateWorkspace}} events={focus.events} reload={()=>load(m.mission_id)} />}
+              {(view==="overview"||tab===3)&&<>
+              {!managed&&<div className="row context">
                 <span>Tenant {me.scope.tenant}</span>
                 <span>Project {me.scope.project}</span>
                 <span>Owner {m.owner_id}</span>
@@ -861,11 +926,12 @@ function Console({managed,onAccess,onLogout,expired}) {
                 <State value={m.aggregate_verdict} />
                 <strong>{m.plan.profile}</strong>
                 <span>No target writes</span>
-              </div>
-              {m.assessment && <div className="row context"><strong>Artifact · {label(m.assessment.comparison)}</strong><span>Candidate · {label(m.assessment.relationship)}</span><span>Next · {label(m.assessment.next_action)} ({m.assessment.required_role})</span></div>}
+              </div>}
+              {!managed && m.assessment && <div className="row context"><strong>Artifact · {label(m.assessment.comparison)}</strong><span>Candidate · {label(m.assessment.relationship)}</span><span>Next · {label(m.assessment.next_action)} ({m.assessment.required_role})</span></div>}
               {tab === 3 ? <Inspector {...{m, me, shown, open, review}} events={focus.events} disabled={busy || !!error} /> : <>
               {m.engines?.handrail.preview_digest && m.plan.profile === "shadow.v1" &&
                 <button disabled={busy} onClick={() => {setTab(3); setQuery(""); open(m.mission_id,3);}}>Inspect shadow preview</button>}
+              <PlanControls managed={managed}>
               <Investigation report={m.investigation} edit={write && m.state === "awaiting_plan"}
                 disabled={busy || !!error} onEdit={() => setAction("investigation")} />
               {m.attention_reasons.map((x) => (
@@ -979,6 +1045,8 @@ function Console({managed,onAccess,onLogout,expired}) {
                   ))}
                 </section>
               </div>
+              </PlanControls>
+              </>}
               </>}
             </>
           )}

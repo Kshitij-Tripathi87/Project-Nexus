@@ -74,7 +74,7 @@ function ModulePage({page}) {
   </div>;
 }
 
-export default function NexusWorkspace({request,busy,children,me,managed,page,onNavigate,onAccess,onLogout}) {
+export default function NexusWorkspace({request,busy,children,me,managed,page,anchor,onNavigate,onAccess,onLogout}) {
   const [theme,setTheme]=useState(()=>{try{return localStorage.getItem("nexus-theme")==="light"?"light":"dark"}catch{return "dark"}});
   const [collapsed,setCollapsed]=useState(false);
   const [mobileOpen,setMobileOpen]=useState(false);
@@ -112,8 +112,8 @@ export default function NexusWorkspace({request,busy,children,me,managed,page,on
     window.addEventListener("keydown",handler);
     return()=>window.removeEventListener("keydown",handler);
   },[palette,activeIndex,visibleCommands]);
-  const [anchor,setAnchor]=useState("");
-  function navigate(id, target=""){setAnchor(target);setMobileOpen(false);if(id==="team"&&managed){onAccess?.();return}onNavigate(id)}
+
+  function navigate(id, target=""){setMobileOpen(false);if(id==="team"&&managed){onAccess?.();return}onNavigate(id,target)}
   function chooseCommand(id){navigate(id);setFilter("");setActiveIndex(0);setPalette(false)}
   return <div className={"nx-app "+(collapsed?"nx-collapsed ":"")+(mobileOpen?"nx-mobile-open ":"")} data-theme={theme}>
     <div className="nx-mobile-scrim" onClick={()=>setMobileOpen(false)} aria-hidden="true"/>

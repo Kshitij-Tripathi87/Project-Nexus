@@ -215,10 +215,23 @@ def main():
                 args.version,
             ):
                 raise ValueError
-            value = verify_assessment(doc, public, expected)["facts_digest"]
+            verify_packet = (
+                verify_records
+                if doc.get("schema") == "nexus.shadow-records.v1"
+                else verify_assessment
+            )
+            value = verify_packet(doc, public, expected)["facts_digest"]
         else:
             value = verify(doc, public, args.tenant, args.mission, args.version)
-    except (OSError, ValueError, RecursionError, KeyError, TypeError, InvalidSignature):
+    except (
+        OSError,
+        AttributeError,
+        ValueError,
+        RecursionError,
+        KeyError,
+        TypeError,
+        InvalidSignature,
+    ):
         print(encode({"integrity": "invalid"}))
         return 8
     print(
@@ -244,7 +257,7 @@ def assessment_packet(a, kid, key):
                 "event_history",
                 "earlier_revisions",
                 "provider_payloads",
-                "record_set",
+                "record_history",
                 "independent_qa",
                 "business_receipts",
             ],
@@ -287,6 +300,67 @@ def verify_assessment(packet, public, identity):
             or c["link"]["candidate_sha"] != a["delivery"]["source_sha"]
         ):
             raise ValueError("Inconsistent candidate")
+    return a
+
+
+def verify_records(packet, public, identity):
+    """Verify a point-in-time journal. No claim about current provider state."""
+    body = {k: v for k, v in packet.items() if k != "signature"}
+    public.verify(bytes.fromhex(packet["signature"]), encode(body).encode())
+    record = body["record"]
+    a = record["assessment"]
+    group = a["record_set"]
+    facts = {k: v for k, v in a.items() if k not in ("evaluated_at", "facts_digest")}
+    if (
+        body["schema"] != "nexus.shadow-records.v1"
+        or digest(record) != body["record_digest"]
+        or a["schema"] != "nexus.assessment.v1"
+        or a["identity"] != identity
+        or a["authority"] != "shadow_only"
+        or a["execution_allowed"] is not False
+        or digest(facts) != a["facts_digest"]
+        or group["authority"] != "feedback_only"
+        or group["writes"] != 0
+        or not 1 <= len(group["items"]) == group["expected"] <= 5
+    ):
+        raise ValueError("Record scope mismatch")
+    latest = {}
+    for event in record["history"]:
+        slot = event["slot"]
+        previous = latest.get(slot)
+        if (
+            event["revision"] != (previous["revision"] + 1 if previous else 1)
+            or event["prior_digest"] != (digest(previous) if previous else None)
+            or event["result"]["mission"] != identity["mission"]
+            or event["result"]["status"] != event["status"]
+            or (previous and previous["preview"]["id"] != event["preview"]["id"])
+            or (
+                event["status"] in ("agree", "disagree")
+                and (
+                    not previous
+                    or previous["status"] != "pending"
+                    or previous["preview"] != event["preview"]
+                    or previous["proposer"] == event["actor"]
+                )
+            )
+        ):
+            raise ValueError("Broken record history")
+        latest[slot] = event
+    counts = dict.fromkeys(("pending", "agree", "disagree", "stale"), 0)
+    if len(latest) != group["expected"] or len(
+        {e["preview"]["id"] for e in latest.values()}
+    ) != len(latest):
+        raise ValueError("Invalid proposal set")
+    for slot, item in enumerate(group["items"], 1):
+        event = latest[slot]
+        projected = {**event, "event_digest": digest(event)}
+        if item["status"] == "stale":
+            projected["status"] = "stale"
+        if item != projected:
+            raise ValueError("Journal head mismatch")
+        counts[item["status"]] += 1
+    if counts != group["counts"]:
+        raise ValueError("Review count mismatch")
     return a
 
 

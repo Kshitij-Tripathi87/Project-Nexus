@@ -368,7 +368,7 @@ def build_api(
 
     from nexus.governance import install_governance
 
-    install_governance(
+    access = install_governance(
         api,
         prefix,
         config,
@@ -381,6 +381,9 @@ def build_api(
         authorized,
         synthetic,
     )
+
+    from nexus.records import install as install_records
+    install_records(api,prefix,config,identity,access,result,Problem,signer,authorized,engines)
 
     @api.get(prefix + "/health/engines")
     async def health(req: Request, g: Grant = identity):
