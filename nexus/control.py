@@ -555,6 +555,8 @@ class Coordinator:
             )
 
     async def claim(self):
+        # Lock the attempt counter with the mission so a concurrent claim cannot
+        # combine a refreshed mission tuple with the prior outbox lease.
         async with self.transaction() as db:
             s = self.scope
             row = await db.fetchrow(
@@ -564,7 +566,7 @@ class Coordinator:
                 JOIN nexus.bindings b ON (b.tenant,b.id)=(m.tenant,m.binding)
                 WHERE p.revision=o.revision AND coalesce(p.body->>'profile','observe.v1') IN ('observe.v1','shadow.v1') AND ($4::uuid IS NULL OR m.binding=$4) AND ($4::uuid IS NOT NULL OR coalesce(p.body->>'profile','observe.v1')='observe.v1') AND m.state='queued' AND o.state IN ('ready','leased') AND o.available_at<=clock_timestamp()
                 AND b.workspace=$1 AND b.project=$2 AND b.environment=$3
-                ORDER BY o.available_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED""",
+                ORDER BY o.available_at,m.id LIMIT 1 FOR UPDATE OF m,o SKIP LOCKED""",
                 s.workspace,
                 s.project,
                 s.environment,

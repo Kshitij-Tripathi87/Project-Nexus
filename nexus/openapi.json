@@ -1592,6 +1592,145 @@
         }
       }
     },
+    "/nexus/v1/record-inbox": {
+      "get": {
+        "summary": "Inbox",
+        "operationId": "inbox_nexus_v1_record_inbox_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ]
+      }
+    },
+    "/nexus/v1/missions/{mid}/records/export": {
+      "get": {
+        "summary": "Export Records",
+        "operationId": "export_records_nexus_v1_missions__mid__records_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nexus/v1/missions/{mid}/records": {
+      "post": {
+        "summary": "Command",
+        "operationId": "command_nexus_v1_missions__mid__records_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "NexusSession": [],
+            "NexusCSRF": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nexus/v1/health/engines": {
       "get": {
         "summary": "Health",
@@ -3999,6 +4138,45 @@
           "reason"
         ],
         "title": "Reason"
+      },
+      "RecordCommand": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "attach",
+              "refresh",
+              "agree",
+              "disagree"
+            ],
+            "title": "Action"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          },
+          "facts_digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "title": "Facts Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "facts_digest"
+        ],
+        "title": "RecordCommand"
       },
       "Registration": {
         "properties": {

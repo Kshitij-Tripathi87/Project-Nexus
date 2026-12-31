@@ -64,6 +64,11 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
         live = os.getenv("NEXUS_TEST_PUBLIC_GITHUB") == "1"
         if not live:
 
+            @app.post("/fixture/p9/change")
+            async def change_record():
+                fixture.versions[3] += 1
+                return {"slot": 3}
+
             @app.post("/fixture/p6/{phase}")
             async def refresh_fixture(phase: str):
                 import httpx
@@ -207,8 +212,52 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                 )
                 assert graph["record"]["authority"] == "shadow_only"
                 if not live:
-                    from nexus.audit import verify_assessment
+                    from nexus.audit import verify_assessment, verify_records
 
+                    for label, states in (
+                        ("stale", ["agree", "agree", "stale", "pending", "pending"]),
+                        ("complete", ["agree"] * 5),
+                    ):
+                        snapshot = parse(Path(f".engines/p9-{label}.json").read_text())
+                        verify_records(
+                            snapshot,
+                            signer.public_key(),
+                            graph["record"]["assessment"]["identity"],
+                        )
+                        signer.public_key().verify(
+                            bytes.fromhex(snapshot.pop("signature")),
+                            encode(snapshot).encode(),
+                        )
+                        record = snapshot["record"]
+                        assert digest(record) == snapshot[
+                            "record_digest"
+                        ] and "cus_demo" not in encode(record)
+                        assessment = record["assessment"]
+                        assert (
+                            assessment["identity"]
+                            == graph["record"]["assessment"]["identity"]
+                        )
+                        assert (
+                            assessment["authority"] == "shadow_only"
+                            and not assessment["execution_allowed"]
+                        )
+                        assert (
+                            assessment["record_set"]["writes"] == 0
+                            and assessment["state"] == "awaiting_plan"
+                        )
+                        assert [
+                            x["status"] for x in assessment["record_set"]["items"]
+                        ] == states
+                        assert (
+                            len(
+                                {
+                                    x["preview"]["id"]
+                                    for x in assessment["record_set"]["items"]
+                                }
+                            )
+                            == 5
+                        )
+                    assert assessment["next_action"] == "review_plan"
                     before = graph["record"]["assessment"]
                     packet = parse(Path(".engines/p8-assessment.json").read_text())
                     after = verify_assessment(

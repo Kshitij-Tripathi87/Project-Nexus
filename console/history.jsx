@@ -22,7 +22,8 @@ function Time({ value, missing }) {
 }
 
 function blocker(row) {
-  const reason = row.attention_reason || row.blocker;
+  const reason = row.attention_reason || row.blocker || row.assessment?.blockers[0];
+  if(reason==="no_observation")return "No delivery evidence";
   if (reason) return readable(reason);
   return ({awaiting_plan:"Plan review", observed:"Deployment unconfirmed",
     needs_review:"Review required"})[row.state] || "None reported";
@@ -42,13 +43,6 @@ export default function History({request, filters, setFilters, refresh, open, bu
   const desc = order === "created_desc";
   const SortIcon = desc ? ArrowDown : ArrowUp;
   const update = patch => setFilters({...filters, cursors:[null], ...patch});
-
-  useEffect(() => {
-    // Keep free-text incident data out of browser history.
-    const fragment = new URLSearchParams({order});
-    if (stage) fragment.set("stage", stage);
-    history.replaceState(null, "", "#" + fragment);
-  }, [order, stage]);
 
   useEffect(() => {
     if (paused) return;
@@ -80,7 +74,17 @@ export default function History({request, filters, setFilters, refresh, open, bu
   }, [path, refresh, attempt, paused]);
 
   const total = page?.meta.total;
-  return <section className="panel historyPanel" aria-label="Mission history">
+  const counts=page?.data||[];
+  return <>
+    {page&&counts.length>0&&<div className="ix-summary" aria-label="Current page summary">
+      {[
+        ["On this page",counts.length,"Newest activity",null],
+        ["Plan review",counts.filter(r=>r.state==="awaiting_plan").length,"Awaiting decision","awaiting_plan"],
+        ["Observed",counts.filter(r=>r.state==="observed").length,"Engine observations","observed"],
+        ["Needs review",counts.filter(r=>r.state==="needs_review").length,"Manual follow-up","needs_review"],
+      ].map(([title,value,note,filter])=><button key={title} onClick={()=>update({stage:filter||""})}><span>{title}</span><strong>{value}</strong><small>{filter?note:desc?"Newest first":"Oldest first"}</small></button>)}
+    </div>}
+    <section className="panel historyPanel" aria-label="Mission history">
     <div className="line historyTools">
       <label className="search"><Search />
         <input type="search" aria-label="Search missions" placeholder="Search summary, ID or stage"
@@ -112,7 +116,7 @@ export default function History({request, filters, setFilters, refresh, open, bu
         <th scope="col">Stage</th>
         <th scope="col" className="secondary">Blocker</th>
       </tr></thead>
-      <tbody>{page?.data.map(r => <tr key={r.mission_id} className="missionRow">
+      <tbody>{page?.data.map(r => <tr key={r.mission_id} className="missionRow" onClick={e=>{if(!busy && !e.target.closest("button") && !window.getSelection()?.toString())open(r.mission_id)}}>
         <th scope="row"><button disabled={busy} onClick={() => open(r.mission_id)}>
           <strong>{r.intent}</strong><small title={r.mission_id}>{r.mission_id.slice(0,8)}</small>
         </button></th>
@@ -136,5 +140,5 @@ export default function History({request, filters, setFilters, refresh, open, bu
           onClick={() => update({cursors:[...cursors,page.meta.next_cursor]})}>Next page <ChevronRight /></button>
       </div>
     </div>
-  </section>;
+  </section></>;
 }

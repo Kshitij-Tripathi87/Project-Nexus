@@ -4,16 +4,17 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const url = process.argv[2];
 const errors = [];
 try {
-  async function login(subject) {
+  async function login(subject,deepLink) {
     const context = await browser.newContext({ignoreHTTPSErrors:true, viewport:{width:1440,height:940}});
     const page = await context.newPage();
     page.on("pageerror", err => console.error(err.message) || errors.push(err.message));
     page.setDefaultTimeout(13000);
-    await page.goto(url+"/console/");
+    await page.goto(deepLink||url+"/console/");
     await page.getByRole("combobox",{name:"Organization"}).selectOption("red");
     await page.getByRole("button",{name:"Continue with SSO"}).click();
     await page.getByRole("link",{name:subject,exact:true}).click();
-    await page.getByRole("heading",{name:"Command Center"}).waitFor();
+    if(deepLink) await page.getByText("Record C · 3 of 5").waitFor();
+    else await page.getByRole("heading",{name:"All missions"}).waitFor();
     const cookie=(await context.cookies()).find(c=>c.name==="__Host-nexus");
     assert.ok(cookie && cookie.secure && cookie.httpOnly && cookie.sameSite==="Lax");
     assert.ok(!await page.evaluate(()=>document.cookie.includes("__Host-nexus")));
@@ -298,6 +299,92 @@ try {
   await (await download).saveAs(".engines/p4-record.json")
   await reviewer.getByText(/Signed snapshot downloaded/).waitFor()
   await shot("export")
+  if(!live){
+    const shot9=async (page,name)=>{
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name)
+      await page.screenshot({path:".engines/p9-"+name+".png",fullPage:true,animations:"disabled"})
+    }
+    const missionTitle="Investigate stale subscription"
+    const enter=async page=>{
+      await page.locator(".nx-nav").getByText("All missions",{exact:true}).click()
+      await page.locator("tbody").getByText(missionTitle).click()
+      await page.locator(".ix-focus").waitFor()
+    }
+    for(const title of ["Delayed renewal notifications","Duplicate billing events after retry","Priority routing missing on upgrade"]){
+      await engineer.locator(".nx-nav").getByText("All missions",{exact:true}).click()
+      await button(engineer,"New mission").click()
+      await engineer.getByLabel("Defect summary").fill(title)
+      await button(engineer,"Create mission").click()
+      await engineer.getByRole("heading",{name:title}).waitFor()
+    }
+    await enter(engineer)
+    await click("Record review")
+    await click("Link 5 shadow previews")
+    await engineer.getByText("Record A · 1 of 5").waitFor()
+    await engineer.goBack()
+    await engineer.locator(".ix-stages").waitFor()
+    await engineer.goBack()
+    await engineer.locator("tbody").getByText(missionTitle).waitFor()
+    await shot9(engineer,"missions")
+    await visit("Approval inbox")
+    await reviewer.locator(".ix-selector").getByText(missionTitle).click()
+    await reviewer.getByText("Record A · 1 of 5").waitFor()
+    await enter(reviewer)
+    await shot9(reviewer,"workspace")
+    await press("Investigation")
+    await shot9(reviewer,"investigation")
+    await press("Delivery")
+    await shot9(reviewer,"delivery")
+    await reviewer.locator(".ix-tabs").getByText("Record review").click()
+    const feedback=async()=>{
+      await press("Agree with preview")
+      await reviewer.locator(".ix-head strong.ix-agree").waitFor()
+    }
+    await feedback()
+    await press("Next record")
+    await feedback()
+    await press("Next record")
+    await reviewer.reload()
+    await reviewer.getByText("Record C · 3 of 5").waitFor()
+    await shot9(reviewer,"record-c")
+    const deep=reviewer.url()
+    const copied=await login("browser-reviewer",deep)
+    await copied.context().close()
+    await reviewer.request.post(url+"/fixture/p9/change")
+    await press("Agree with preview")
+    await reviewer.getByText(/No feedback was recorded/).waitFor()
+    await shot9(reviewer,"stale")
+    await press("Evidence")
+    await reviewer.getByText("Evidence lineage · Record C").waitFor()
+    await shot9(reviewer,"lineage")
+    const download9=reviewer.waitForEvent("download")
+    await press("Export signed set")
+    await (await download9).saveAs(".engines/p9-stale.json")
+    await reviewer.setViewportSize({width:390,height:844})
+    await shot9(reviewer,"mobile")
+    await reviewer.setViewportSize({width:1440,height:940})
+    await engineer.goto(deep)
+    await click("Refresh record C")
+    await engineer.locator(".ix-head strong.ix-pending").waitFor()
+    await reviewer.goto(deep)
+    await feedback()
+    await press("Next record")
+    await feedback()
+    await press("Next record")
+    await feedback()
+    const end=reviewer.waitForEvent("download")
+    await press("Export signed set")
+    await (await end).saveAs(".engines/p9-complete.json")
+    await shot9(reviewer,"feedback")
+    await press("Timeline")
+    await shot9(reviewer,"timeline")
+    await reviewer.goto(deep.replace(/mission=[^&]+/,"mission=00000000-0000-0000-0000-000000000000"))
+    await reviewer.getByRole("alert").first().waitFor()
+    assert.equal(await reviewer.locator(".ix-selector").count(),0)
+    await reviewer.goto(deep)
+    await reviewer.getByText("Record C · 3 of 5").waitFor()
+    console.log("P9 persistent mission, five reviews, stale C, targeted refresh, record lineage and missing mission passed")
+  }
   await press("Switch to light theme")
   await reviewer.setViewportSize({width:390,height:844})
   assert.ok(await reviewer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))

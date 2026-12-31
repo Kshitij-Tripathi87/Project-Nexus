@@ -42,11 +42,28 @@ class GitHubApp(Strict):
     interval: int = Field(default=300, ge=60, le=3600)
 
 
+class ReviewSource(Strict):
+    proposal: UUID
+    customer: str = Field(pattern=r"^cus_[a-zA-Z0-9_-]{1,64}$")
+
+
 class Site(Config):
+    review_sources: list[ReviewSource] = Field(default_factory=list, max_length=5)
     github_app: GitHubApp | None = None
 
     @model_validator(mode="after")
     def pin(self):
+        if self.review_sources and (
+            not self.policy
+            or any(
+                len({getattr(x, key) for x in self.review_sources})
+                != len(self.review_sources)
+                for key in ("proposal", "customer")
+            )
+        ):
+            raise ValueError(
+                "Distinct shadow proposals and targets require a provisioned policy"
+            )
         if self.github_app and (not self.github or self.github.token_env):
             raise ValueError("App requires pinned source without static token")
         return self

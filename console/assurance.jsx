@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   RefreshCw,
+  Layers,
   FileCheck2,
   ShieldCheck,
   Search,
@@ -206,16 +207,17 @@ export default function Assurance({ request, page, me, anchor, navigate }) {
     let live = true;
     async function load() {
       const get = async (p) => (await request(p)).data;
-      const [runs, previews, events] = await Promise.all([
+      const [runs, previews, events, sets] = await Promise.all([
         audit ? [] : get("evidence"),
         inbox ? get("approval-inbox") : [],
         audit ? get("governance-audit") : [],
+        inbox ? get("record-inbox") : [],
       ]);
       if (anchor && !audit && !inbox && !runs.some((x) => x.id === anchor)) {
         const item = await get("evidence/" + anchor);
         runs.unshift({ ...item.record.run, review: item.review?.decision });
       }
-      if (live) set({ runs, previews, events });
+      if (live) set({ runs, previews, events, sets });
     }
     set(null);
     show(null);
@@ -402,6 +404,10 @@ export default function Assurance({ request, page, me, anchor, navigate }) {
         !error && <p>Loading records…</p>
       ) : (
         <>
+          {inbox && data.sets.length>0 && <section className="panel ix-selector">
+          <h2>Shadow review sets</h2>
+          {data.sets.map(s=><button className="gv-row" key={s.id} onClick={()=>navigate("review-set",s.id)}>
+          <Layers size={16}/><span><strong>{s.intent}</strong><small>{s.counts.pending} pending · {s.counts.stale} stale · {s.counts.agree+s.counts.disagree} reviewed</small></span><ArrowRight size={16}/></button>)}</section>}
           {inbox && (
             <div className="gv-actions p4-tabs">
               {["previews", "runs"].map((k) => (
