@@ -1,0 +1,494 @@
+"""P10. Disposable native staging only. Run via integration/run_pg.py --joined."""
+
+import asyncio
+import hashlib
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import asyncpg
+import httpx
+import uvicorn
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from nexus.api import Config, Grant, build_api, now
+from nexus.audit import verify_records
+from nexus.canonical import digest, encode
+from nexus.control import Coordinator, Scope
+from nexus.delivery import GitHubSource, context
+from nexus.engines import ShadowPolicy
+from nexus.federation import ReviewSource
+from nexus.observe import Binding
+from nexus.runtime import mount_console, worker
+
+ROOT = Path.cwd()
+OUT = ROOT / ".engines"
+SHA = "9782c2bd62de38c40d6e1b94506ea85b807cd2df"
+REPO = "Kshitij-Tripathi87/workflo"
+RUN = 52728410413
+TMP = Path(sys.argv[1]).resolve()
+
+
+def public(key):
+    return key.public_key().public_bytes_raw().hex()
+
+
+@asynccontextmanager
+async def listen(app):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                access_log=False,
+                log_level="warning",
+                proxy_headers=False,
+                lifespan="off",
+            )
+        )
+        task = asyncio.create_task(server.serve(sockets=[sock]))
+        try:
+            async with asyncio.timeout(10):
+                while not server.started:
+                    if task.done():
+                        await task
+                        raise RuntimeError("Startup failed")
+                    await asyncio.sleep(0.05)
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{sock.getsockname()[1]}",
+                trust_env=False,
+                timeout=40,
+            ) as client:
+                yield client
+        finally:
+            server.should_exit = True
+            await task
+
+
+@asynccontextmanager
+async def handrail():
+    tests = OUT / "handrail/tests"
+    script = TMP / "joined.mts"
+    script.write_bytes((ROOT / "integration/joined.mts").read_bytes())
+    (TMP / "node_modules").symlink_to(tests / "node_modules", target_is_directory=True)
+    child = await asyncio.create_subprocess_exec(
+        "node",
+        "--import",
+        str(tests / "node_modules/tsx/dist/loader.mjs"),
+        str(script),
+        str(tests.parent),
+        stdin=-1,
+        stdout=-1,
+        env={"PATH": os.environ["PATH"], "HOME": str(TMP)},
+    )
+    try:
+        info = json.loads(await asyncio.wait_for(child.stdout.readline(), 30))
+        async with httpx.AsyncClient(
+            base_url=f"http://127.0.0.1:{info.pop('port')}", trust_env=False
+        ) as hr:
+            yield hr, info
+    finally:
+        child.stdin.close()
+        try:
+            await asyncio.wait_for(child.wait(), 15)
+        except TimeoutError:
+            child.kill()
+            await child.wait()
+            raise
+    assert child.returncode == 0
+
+
+def bundle():
+    # Package the pinned Python service, never the patched development worktree.
+    repo = OUT / "workflo"
+    tree = SHA + ":apps/control-plane/app"
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(repo), *args])
+
+    files = git("ls-tree", "-r", "--name-only", tree).decode().splitlines()
+    target = TMP / "service/app"
+    manifest = {}
+    for name in files:
+        path = target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = git("show", tree + "/" + name)
+        path.write_bytes(data)
+        manifest[name] = hashlib.sha256(data).hexdigest()
+    return target, digest(manifest)
+
+
+def measure(target):
+    return digest(
+        {
+            p.relative_to(target).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in target.rglob("*")
+            if p.is_file()
+        }
+    )
+
+
+async def native(wf, image):
+    async def account():
+        data = {"email": f"{uuid4()}@example.invalid", "password": str(uuid4())}
+        user = (await wf.post("/v1/auth/signup", data=data)).raise_for_status().json()
+        session = (await wf.post("/v1/auth/login", data=data)).raise_for_status().json()
+        return user, {"Authorization": "Bearer " + session["access_token"]}
+
+    owner, admin = await account()
+    dev, headers = await account()
+    org, pid = owner["org_id"], owner["project_id"]
+    root = "/v1/workspaces/" + org
+    invitation = (
+        (
+            await wf.post(
+                root + "/invitations",
+                headers=admin,
+                json={"role": "developer", "user_id": dev["user_id"]},
+            )
+        )
+        .raise_for_status()
+        .json()
+    )
+    (
+        await wf.post(
+            "/v1/workspaces/invitations/" + invitation["id"] + "/accept",
+            headers=headers,
+        )
+    ).raise_for_status()
+    (
+        await wf.put(
+            root + "/projects/" + pid + "/members/" + dev["user_id"], headers=admin
+        )
+    ).raise_for_status()
+    common = {
+        "schema_version": "2",
+        "repository": REPO,
+        "profile": "python-pytest@1.0.0",
+        "pool": str(uuid4()),
+    }
+    policy = (
+        (
+            await wf.put(
+                "/v2/projects/" + pid + "/policy",
+                params={"org": org},
+                headers=admin,
+                json=dict(common, image=image, queue_limit=5, timeout_seconds=300),
+            )
+        )
+        .raise_for_status()
+        .json()
+    )
+
+    async def post(path, params, body):
+        return (
+            (
+                await wf.post(
+                    path,
+                    params=params,
+                    headers={**headers, "Idempotency-Key": str(uuid4())},
+                    json=body,
+                )
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    run = await post(
+        "/v2/runs",
+        {"org": org},
+        dict(common, project_id=pid, commit=SHA, policy_digest=policy["digest"]),
+    )
+    assert run["state"] == "ADMITTED"
+    rid = run["run_id"]
+    m = await post("/v2/runs/" + rid + "/missions", {"org": org, "project": pid}, {})
+    assert m["status"] == "completed" and m["source_commit"] == SHA
+    print("Workflo admitted and inspected pinned revision", flush=True)
+    return {"org": org, "project": pid, "run": rid, "mission": m["id"]}, headers[
+        "Authorization"
+    ].split()[1]
+
+
+async def main():
+    target, image = bundle()
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(target.parent))
+    os.environ.update(
+        DATABASE_URL=os.environ["WORKFLO_TEST_POSTGRES_URL"],
+        RLS_ENABLED="true",
+        MASTER_KEK_HEX=secrets.token_hex(32),
+        TOKEN_LOOKUP_KEYS="1:" + secrets.token_hex(32),
+        JWT_SECRET=secrets.token_hex(48),
+        AGENT_EVIDENCE_DIR=str(TMP / "proof"),
+    )
+    from app.db.database import verify_production_database
+    from app.main import app
+
+    assert (await verify_production_database())["runtime_role"] == "workflo_runtime"
+    assert Path(sys.modules["app.main"].__file__).resolve() == target / "main.py"
+    async with listen(app) as wf:
+        ids, token = await native(wf, image)
+        async with (
+            handrail() as (hr, info),
+            asyncpg.create_pool(
+                os.environ["NEXUS_TEST_DSN"], min_size=1, max_size=5
+            ) as pool,
+        ):
+            refs = Binding(
+                **ids,
+                tenant=info["tenant"],
+                environment=info["environment"],
+                proposal=info["sources"][0]["proposal"],
+            )
+            await journey(
+                pool,
+                refs,
+                (wf, hr, token, info["token"]),
+                info["sources"],
+                target,
+                image,
+            )
+
+
+async def journey(pool, refs, engines, sources, target, image):
+    scope = Scope(*(uuid4() for _ in range(4)))
+    signer, builder, observer = (Ed25519PrivateKey.generate() for _ in range(3))
+    tokens = {
+        role: secrets.token_urlsafe(32) for role in ("reader", "engineer", "reviewer")
+    }
+    grants = {
+        hashlib.sha256(t.encode()).hexdigest(): Grant(
+            actor=uuid4(),
+            role=r,
+            audience="nexus.v1",
+            expires=now() + timedelta(minutes=30),
+            step_up_until=now() + timedelta(minutes=5),
+        )
+        for r, t in tokens.items()
+    }
+    policy = ShadowPolicy(
+        source_commit=SHA,
+        environment="staging",
+        customer_id="cus_101",
+        support_tier="priority",
+    )
+    c = Coordinator(pool, scope, uuid4(), engines, policy=policy)
+    bid = await c.register(refs)
+    github = GitHubSource(
+        repository=REPO,
+        repository_id=1349159182,
+        workflow_id=344296312,
+        builder=public(builder),
+        observer=public(observer),
+    )
+
+    class Staging(Config):
+        review_sources: tuple[ReviewSource, ...]
+
+    assert (
+        len(sources)
+        == len({s["proposal"] for s in sources})
+        == len({s["customer"] for s in sources})
+        == 5
+    )
+    cfg = Staging(
+        scope=scope,
+        worker_id=c.actor,
+        grants=grants,
+        binding_id=bid,
+        signing_id="p10-disposable",
+        dispatch_public_hex=public(signer),
+        policy=policy,
+        github=github,
+        review_sources=sources,
+    )
+    app = build_api(pool, cfg, engines, signer, {}, synthetic=True)
+    mount_console(app)
+    async with listen(app) as api:
+        base = "/nexus/v1/missions"
+
+        async def request(path, body=None, role="engineer", version=1, expected=None):
+            h = {
+                "Authorization": "Bearer " + tokens[role],
+                "Idempotency-Key": str(uuid4()),
+                "If-Match": f'"{version}"',
+            }
+            r = await api.request(
+                "GET" if body is None else "POST", path, json=body, headers=h
+            )
+            if expected:
+                assert r.status_code == expected, (path, r.status_code)
+                return
+            assert r.is_success, (path, r.status_code, r.text[:180])
+            return r.json()["data"]
+
+        assert (await api.get(base)).status_code == 401
+        create = {
+            "workspace_id": str(scope.workspace),
+            "project_id": str(scope.project),
+            "environment_id": str(scope.environment),
+            "intent": "Check priority routing for paid accounts",
+            "workflow_profile": "shadow.v1",
+        }
+        await request(base, create, "reader", expected=403)
+        m = await request(base, create)
+        mid = m["mission_id"]
+        root = base + "/" + mid
+        accept = {
+            "plan_version": 1,
+            "plan_digest": m["plan_digest"],
+            "acceptance_reason": "Inspect staging only",
+        }
+        await request(root + "/plan/accept", accept, "reviewer")
+        await worker(pool, cfg, engines, lambda: cfg).run_once()
+        a = await request(root + "/assessment")
+        print("Mission", a["state"], a["preview"], a["inspected_sha"], flush=True)
+        assert (
+            a["state"] == "observed"
+            and a["inspected_sha"] == SHA
+            and a["preview"] == "current"
+        )
+        assert a["workflo_id"] != str(refs.mission) and a["inspected_run"] == str(
+            refs.run
+        )
+        proof = (TMP / "proof/missions" / (a["workflo_id"] + ".json")).read_bytes()
+        assert "sha256:" + hashlib.sha256(proof).hexdigest() == a["inspection_digest"]
+        # GitHub is read again by the delivery adapter. No provider response is substituted.
+        from nexus.delivery import Inspection
+        from nexus.delivery import github as read_ci
+
+        payload = {
+            "run_id": RUN,
+            "source_sha": SHA,
+            "mission_version": a["identity"]["version"],
+        }
+        ci = await read_ci(github, Inspection(**payload))
+        assert ci["ci"] == "passed"
+        subject = context(cfg, mid, m["plan_digest"], ci)
+
+        def proof_for(key, kind, value, deployment=None, healthy=None):
+            fields = {
+                "subject": kind,
+                "digest": value,
+                "timestamp": int(time.time()),
+                "deployment": deployment,
+                "healthy": healthy,
+            }
+            return {
+                **fields,
+                "signature": key.sign(encode({**subject, **fields}).encode()).hex(),
+            }
+
+        payload["build"] = proof_for(builder, "build", image)
+        health = (await engines[0].get("/v1/health")).raise_for_status().json()
+        assert health == {"status": "ok", "service": "control-plane"}
+        observed = measure(target)
+        assert observed == image
+        payload["runtime"] = proof_for(
+            observer, "runtime", observed, "loopback." + str(bid), True
+        )
+        delivered = await request(root + "/delivery", payload)
+        assert delivered["finding"] == "matched", delivered["finding"]
+        print("GitHub and running Workflo source bundle matched", image, flush=True)
+        for action, role in [("propose", "engineer"), ("review", "reviewer")]:
+            a = await request(root + "/assessment")
+            link = a["proposable_link"]
+            await request(
+                root + "/assessment/candidate",
+                dict(
+                    action=action,
+                    facts_digest=a["facts_digest"],
+                    **{
+                        k: link[k]
+                        for k in (
+                            "affected_sha",
+                            "candidate_sha",
+                            "delivery_id",
+                            "repository_id",
+                            "attempt",
+                        )
+                    },
+                ),
+                role,
+            )
+        a = await request(root + "/assessment")
+        assert a["relationship"] == "reviewed"
+        await request(
+            root + "/records", {"action": "attach", "facts_digest": a["facts_digest"]}
+        )
+        a = await request(root + "/assessment")
+        assert a["record_set"]["counts"]["pending"] == 5
+        print("P10 six native previews, five review slots", flush=True)
+        await request(
+            root + "/records",
+            {"action": "agree", "slot": 1, "facts_digest": a["facts_digest"]},
+            expected=403,
+        )
+        await browse(str(api.base_url), tokens, mid)
+        packet = await request(root + "/records/export")
+        from cryptography.exceptions import InvalidSignature
+
+        from integration.verify_joined import verify
+
+        graph = await request(root + "/incident-graph")
+        checked = verify(
+            graph, packet, a["identity"], public(signer), github.model_dump()
+        )
+        for changed in [
+            dict(github.model_dump(), observer=public(Ed25519PrivateKey.generate())),
+            dict(github.model_dump(), repository_id=1),
+        ]:
+            try:
+                verify(graph, packet, a["identity"], public(signer), changed)
+            except (InvalidSignature, ValueError):
+                continue
+            raise AssertionError("Untrusted provider accepted")
+        assert checked["source"] == SHA
+        (OUT / "p10-graph.json").write_text(encode(graph))
+        end = verify_records(packet, signer.public_key(), a["identity"])
+        assert end["record_set"]["counts"]["agree"] == 5
+        assert not end["execution_allowed"] and end["qa"] == "unproven"
+        assert (
+            end["inspection_digest"] == a["inspection_digest"]
+            and end["comparison"] == "matched"
+        )
+        (OUT / "p10-journal.json").write_text(encode(packet))
+        (OUT / "p10-public.hex").write_text(public(signer))
+        (OUT / "p10-context.json").write_text(encode(a["identity"]))
+        (OUT / "p10-delivery.json").write_text(
+            encode({"delivery": delivered, "provider": github.model_dump()})
+        )
+        print("P10 authenticated native journey passed", flush=True)
+
+
+async def browse(url, tokens, mid):
+    child = await asyncio.create_subprocess_exec(
+        "node",
+        "integration/joined.mjs",
+        stdin=-1,
+        env={"PATH": os.environ["PATH"], "CHROME_PATH": os.environ["CHROME_PATH"]},
+    )
+    try:
+        await asyncio.wait_for(
+            child.communicate(
+                encode({"url": url, "token": tokens["reviewer"], "mid": mid}).encode()
+            ),
+            75,
+        )
+        assert child.returncode == 0
+    finally:
+        if child.returncode is None:
+            child.kill()
+            await child.wait()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

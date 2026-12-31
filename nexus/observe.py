@@ -33,6 +33,7 @@ class Evidence(BaseModel):
 
 
 class Inspection(BaseModel):
+    source_commit: str | None = Field(default=None, pattern="^[0-9a-f]{40}$")
     id: UUID
     run_id: UUID
     mission_type: Literal["admission_consistency_v1"]

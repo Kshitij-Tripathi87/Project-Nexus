@@ -269,6 +269,8 @@ def project(cfg, r):
             else None,
             delivery_digest=digest(d) if d else None,
             workflo_id=wf.get("id"),
+            inspection_digest=(wf.get("evidence") or {}).get("digest"),
+            inspected_run=wf.get("run_id"),
             workflo_status=wf.get("status"),
             handrail_id=hr.get("id"),
             handrail_status=hr.get("status"),

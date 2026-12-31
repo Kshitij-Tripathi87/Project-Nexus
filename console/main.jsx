@@ -26,6 +26,7 @@ import "./workspace.css";
 import Incident from "./incident";
 import {locationFor,readRoute,section} from "./routes";
 import "./incident.css";
+import "./precision.css";
 
 function recoveryKey(me) {
   const s = me.scope;
@@ -384,7 +385,7 @@ function Console({managed,onAccess,onLogout,expired}) {
   async function request(path, options = {}) {
     const sessionToken = token.current;
     const timeout = AbortSignal.timeout(
-      path.startsWith("demo/") && options.method === "POST" ? 55000 : 15000,
+      path.startsWith("demo/") && options.method === "POST" ? 55000 : path.endsWith("/delivery") ? 40000 : 15000,
     );
     const response = await fetch("/nexus/v1/" + path, {
       ...options,
@@ -766,7 +767,7 @@ function Console({managed,onAccess,onLogout,expired}) {
               <h1>{m ? m.intent : names[tab]}</h1>
               <p>
                 {m
-                  ? m.mission_id + " · v" + m.version
+                  ? m.mission_id + " · Revision " + m.version
                   : "Project " +
                     short(me.scope.project) +
                     " · Environment " +
@@ -784,7 +785,7 @@ function Console({managed,onAccess,onLogout,expired}) {
               {m ? (
                 <button disabled={busy || !!error} onClick={download}>
                   <Download />
-                  {managed ? 'Export mission v1' : 'Export evidence'}
+                  {managed||m.assessment?.record_set ? 'Export mission v1' : 'Export evidence'}
                 </button>
               ) : (
                 write && tab !== 3 && (
@@ -917,7 +918,7 @@ function Console({managed,onAccess,onLogout,expired}) {
             <>
               {tab!==3 && <Incident key={m.mission_id} {...{me,m,managed,request,view,slot,inspect,busy,navigateWorkspace}} events={focus.events} reload={()=>load(m.mission_id)} />}
               {(view==="overview"||tab===3)&&<>
-              {!managed&&<div className="row context">
+              {!managed&&!m.assessment?.record_set&&<div className="row context">
                 <span>Tenant {me.scope.tenant}</span>
                 <span>Project {me.scope.project}</span>
                 <span>Owner {m.owner_id}</span>
@@ -927,11 +928,11 @@ function Console({managed,onAccess,onLogout,expired}) {
                 <strong>{m.plan.profile}</strong>
                 <span>No target writes</span>
               </div>}
-              {!managed && m.assessment && <div className="row context"><strong>Artifact · {label(m.assessment.comparison)}</strong><span>Candidate · {label(m.assessment.relationship)}</span><span>Next · {label(m.assessment.next_action)} ({m.assessment.required_role})</span></div>}
+              {!managed && m.assessment && !m.assessment.record_set && <div className="row context"><strong>Artifact · {label(m.assessment.comparison)}</strong><span>Candidate · {label(m.assessment.relationship)}</span><span>Next · {label(m.assessment.next_action)} ({m.assessment.required_role})</span></div>}
               {tab === 3 ? <Inspector {...{m, me, shown, open, review}} events={focus.events} disabled={busy || !!error} /> : <>
+              <PlanControls managed={managed||m.assessment?.record_set}>
               {m.engines?.handrail.preview_digest && m.plan.profile === "shadow.v1" &&
                 <button disabled={busy} onClick={() => {setTab(3); setQuery(""); open(m.mission_id,3);}}>Inspect shadow preview</button>}
-              <PlanControls managed={managed}>
               <Investigation report={m.investigation} edit={write && m.state === "awaiting_plan"}
                 disabled={busy || !!error} onEdit={() => setAction("investigation")} />
               {m.attention_reasons.map((x) => (

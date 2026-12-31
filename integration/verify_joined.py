@@ -1,0 +1,137 @@
+"""Cross-check an archived P10 journal and graph at their observation time.
+
+Expected identity and all three key pins must come from a trusted channel.
+No time-of-use, human authentication or production release claims are made.
+"""
+
+import argparse
+from datetime import datetime
+from pathlib import Path
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from nexus.audit import parse, verify_records
+from nexus.canonical import digest, encode
+from nexus.delivery import GitHubSource, Inspection, evaluate
+
+
+def verify(graph, journal, identity, nexus_key, provider):
+    public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(nexus_key))
+    a = verify_records(journal, public, identity)
+    body = {k: v for k, v in graph.items() if k != "signature"}
+    public.verify(bytes.fromhex(graph["signature"]), encode(body).encode())
+    r = body["record"]
+    if (
+        body["schema"] != "nexus.graph.v1"
+        or digest(r) != body["record_digest"]
+        or r["authority"] != "shadow_only"
+        or r["assessment"]["facts_digest"] != a["facts_digest"]
+        or {k: v for k, v in r["assessment"].items() if k != "evaluated_at"}
+        != {k: v for k, v in a.items() if k != "evaluated_at"}
+    ):
+        raise ValueError("Graph and journal differ")
+    d = r["delivery"]
+    link = a["candidate"]["link"]
+    evidence = d["context"]
+    pins = GitHubSource.model_validate(provider)
+    observation = Inspection.model_validate({k: d[k] for k in Inspection.model_fields})
+    if (
+        len({pins.builder, pins.observer, nexus_key}) != 3
+        or not pins.builder
+        or not pins.observer
+        or a["comparison"] != "matched"
+        or a["relationship"] != "reviewed"
+        or a["candidate"]["status"] != "reviewed"
+        or not a["candidate"]["reviewer"]
+        or a["candidate"]["proposer"] == a["candidate"]["reviewer"]
+        or not a["policy_current"]
+        or a["business_receipt"] is not None
+        or link != a["proposable_link"]
+        or link["delivery_digest"] != a["delivery_digest"]
+        or not a["inspection_digest"]
+        or not a["workflo_id"]
+        or not a["inspected_run"]
+        or a["workflo_status"] != "completed"
+        or a["handrail_status"] != "PROPOSED"
+        or a["preview"] != "current"
+        or not a["handrail_id"]
+        or any(link[k] != v for k, v in identity.items())
+        or any(
+            evidence[k] != identity[k]
+            for k in (
+                "mission",
+                "tenant",
+                "workspace",
+                "project",
+                "binding",
+                "environment",
+                "plan_digest",
+            )
+        )
+        or d["mission_version"] != identity["version"]
+        or d["id"] != link["delivery_id"]
+        or not a["inspected_sha"]
+        == a["planned_source"]
+        == link["affected_sha"]
+        == link["candidate_sha"]
+        == observation.source_sha
+        == evidence["source_sha"]
+        or any(d[k] != v for k, v in a["delivery"].items())
+        or any(
+            evidence[k] != d[k]
+            for k in (
+                "repository",
+                "repository_id",
+                "workflow_id",
+                "run_id",
+                "attempt",
+                "ci",
+                "pull_number",
+            )
+        )
+        or any(
+            link[k] != d[k]
+            for k in ("repository", "repository_id", "workflow_id", "run_id", "attempt")
+        )
+        or (pins.repository, pins.repository_id, pins.workflow_id)
+        != (d["repository"], d["repository_id"], d["workflow_id"])
+        or evaluate(
+            pins,
+            evidence,
+            observation,
+            int(datetime.fromisoformat(a["evaluated_at"]).timestamp()),
+        )
+        != "matched"
+    ):
+        raise ValueError("Incomplete or inconsistent staging evidence")
+    return {
+        "mission": identity["mission"],
+        "source": a["inspected_sha"],
+        "review": a["record_set"]["counts"],
+        "qa": a["qa"],
+        "execution_allowed": False,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    args = parser.parse_args()
+
+    def read(name):
+        path = args.folder / f"p10-{name}.json"
+        if path.stat().st_size > 16_777_216:
+            raise ValueError("Oversized record")
+        return parse(path.read_text())
+
+    print(
+        encode(
+            verify(
+                read("graph"),
+                read("journal"),
+                read("context"),
+                (args.folder / "p10-public.hex").read_text().strip(),
+                read("delivery")["provider"],
+            )
+        )
+    )

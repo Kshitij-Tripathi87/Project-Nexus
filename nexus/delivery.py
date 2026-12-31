@@ -70,7 +70,7 @@ def client():
         proxy=os.getenv("NEXUS_GITHUB_PROXY"),
         trust_env=False,
         follow_redirects=False,
-        timeout=5,
+        timeout=httpx.Timeout(15, connect=5),
     )
 
 
@@ -310,7 +310,7 @@ def install_delivery(
                 mid,
             )
         try:
-            async with asyncio.timeout(12):
+            async with asyncio.timeout(35):
                 token = None
                 if getattr(cfg, "github_app", None):
                     from nexus.integrations import authenticate

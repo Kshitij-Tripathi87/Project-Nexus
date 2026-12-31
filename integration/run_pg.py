@@ -193,6 +193,13 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
+            if sys.argv[1:] == ["--joined"]:
+                for name in ("CHROME_PATH","NEXUS_GITHUB_PROXY","SSL_CERT_FILE"):
+                    if name in os.environ:
+                        env[name] = os.environ[name]
+                subprocess.run([sys.executable, "-m", "integration.joined", tmp], cwd=ROOT, env=env, check=True)
+                asyncio.run(restore(port, password))
+                return 0
             if review_browser:
                 env["CHROME_PATH"] = os.environ["CHROME_PATH"]
                 env["NEXUS_BROWSER"] = "review"

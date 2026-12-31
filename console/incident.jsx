@@ -5,6 +5,7 @@ import {
   Box,
   Braces,
   Check,
+  Copy,
   ChevronLeft,
   ChevronRight,
   CircleDashed,
@@ -21,7 +22,19 @@ import {
 } from "lucide-react";
 import { tabs } from "./routes";
 
-const words = (x) => x?.replaceAll("_", " ") || "Unavailable";
+const words = (x) =>
+  ({
+    independent_qa_missing: "Independent QA missing",
+    reviewed: "Reviewed",
+    matched: "Matched",
+    completed: "Completed",
+    observed: "Observed",
+    records_pending: "Records pending",
+    stale_records: "Stale records",
+    plan_pending: "Plan pending",
+  })[x] ||
+  x?.replaceAll("_", " ") ||
+  "Unavailable";
 const date = (x) =>
   x
     ? new Date(x).toLocaleString(undefined, {
@@ -40,13 +53,60 @@ const status = {
   agree: "Agreed",
   disagree: "Disagreed",
 };
+function Identifier({ value }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <div className="nx-identifier">
+      <span>{value}</span>
+      <button
+        aria-label={"Copy " + value}
+        title={copied ? "Copied" : "Copy identifier"}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setFailed(false);
+            setCopied(true);
+          } catch {
+            setFailed(true);
+          }
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+      </button>
+      {failed && <small role="status">Select the value to copy it.</small>}
+    </div>
+  );
+}
+function Fingerprint({ hash }) {
+  if (!hash) return null;
+  const bytes = hash.slice(7).match(/../g);
+  return (
+    <span className="nx-print" title={hash} aria-hidden="true">
+      {bytes.map((v, i) => (
+        <i key={i} style={{ height: 4 + parseInt(v, 16) / 15 + "px" }} />
+      ))}
+    </span>
+  );
+}
 function Details({ items }) {
   return (
     <dl className="ix-meta">
       {items.map(([label, v]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{v ?? "Unavailable"}</dd>
+          <dd>
+            {typeof v === "string" && /^(sha256:)?[0-9a-f-]{36,64}$/.test(v) ? (
+              <Identifier key={v} value={v} />
+            ) : (
+              (v ?? "Unavailable")
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -184,15 +244,21 @@ export default function Incident({
     [
       Braces,
       "Workflo admission check",
-      a.workflo_status || "Not observed",
-      a.workflo_id || "No inspection receipt",
-      !!a.workflo_id,
+      a.workflo_status ? words(a.workflo_status) : "Not observed",
+      a.workflo_id
+        ? "Inspection " + short(a.workflo_id) + " · " + short(a.inspected_sha)
+        : "No inspection receipt",
+      a.workflo_status === "completed" &&
+        !!a.inspection_digest &&
+        !!a.inspected_sha,
     ],
     [
       GitCommitHorizontal,
       "Candidate revision",
-      a.candidate?.link.candidate_sha || "No proposal",
-      words(a.relationship) + " · independent QA unproven",
+      a.candidate?.link.candidate_sha
+        ? short(a.candidate.link.candidate_sha)
+        : "No proposal",
+      words(a.relationship) + (d ? " · " + d.repository : ""),
       a.relationship === "reviewed",
     ],
     [
@@ -220,7 +286,7 @@ export default function Incident({
     ],
     [
       FileCheck2,
-      "Human feedback",
+      "Reviewer feedback",
       row
         ? status[stale ? "stale" : row.status]
         : a.feedback?.decision || "Missing",
@@ -234,11 +300,20 @@ export default function Incident({
     set?.items.find((x) => x.status === "stale") ||
     set?.items.find((x) => x.status === "disagree") ||
     set?.items.find((x) => x.status === "pending");
-  const next = target
-    ? "records"
-    : a.next_action.includes("delivery") || a.next_action.includes("candidate")
-      ? "delivery"
-      : "overview";
+  const next =
+    target &&
+    ["refresh_record", "review_records", "inspect_feedback"].includes(
+      a.next_action,
+    )
+      ? "records"
+      : a.next_action.includes("delivery") ||
+          a.next_action.includes("candidate")
+        ? "delivery"
+        : a.next_action === "inspect_qa_gap"
+          ? "investigation"
+          : a.next_action === "inspect_history"
+            ? "timeline"
+            : "overview";
   return (
     <div className="ix">
       <nav aria-label="Mission sections" className="ix-tabs">
@@ -259,7 +334,9 @@ export default function Incident({
                 "Timeline",
               ][i]
             }
-            {item === "records" && set && <b>{set.expected}</b>}
+            {item === "records" && set && (
+              <b aria-hidden="true">{set.expected}</b>
+            )}
           </button>
         ))}
       </nav>
@@ -299,14 +376,21 @@ export default function Incident({
         >
           <span>
             <small>Next · {a.required_role}</small>
-            <strong>{words(a.next_action)}</strong>
+            <strong>
+              {{
+                review_records: "Review records",
+                inspect_qa_gap: "Inspect QA gap",
+                refresh_record: "Refresh record",
+                inspect_feedback: "Inspect feedback",
+              }[a.next_action] || words(a.next_action)}
+            </strong>
           </span>
           <ArrowRight />
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
       {view === "overview" && me.role && (
-        <div className="ix-stages">
+        <div className="ix-stages" aria-label="Mission milestones">
           {[
             "Plan",
             "Inspection",
@@ -359,7 +443,7 @@ export default function Incident({
           ))}
         </div>
       )}
-      {managed && view === "overview" && (
+      {(managed || set) && view === "overview" && (
         <div className="ix-grid">
           <section className="panel">
             <div className="ix-head">
@@ -388,6 +472,23 @@ export default function Incident({
               <h2>Shadow review</h2>
               <LockKeyhole size={16} />
             </div>
+            {set && (
+              <div className="nx-meter">
+                <strong>
+                  {
+                    set.items.filter((x) =>
+                      ["agree", "disagree"].includes(x.status),
+                    ).length
+                  }{" "}
+                  of {set.expected} reviewed
+                </strong>
+                <div>
+                  {set.items.map((x) => (
+                    <i className={"ix-" + x.status} key={x.slot} />
+                  ))}
+                </div>
+              </div>
+            )}
             <p>Feedback only · No business authorization</p>
             {set ? (
               set.items.map((x) => (
@@ -397,6 +498,9 @@ export default function Incident({
                   onClick={() => choose("records", x.slot)}
                 >
                   <strong>Record {letter(x.slot)}</strong>
+                  <small>
+                    {x.preview.change.before} → {x.preview.change.after}
+                  </small>
                   <span className={"ix-" + x.status}>{status[x.status]}</span>
                   <ChevronRight />
                 </button>
@@ -450,6 +554,8 @@ export default function Incident({
               items={[
                 ["Plan source", a.planned_source],
                 ["Inspection", a.workflo_id],
+                ["Admitted run", a.inspected_run],
+                ["Evidence file", a.inspection_digest],
                 ["Observed", date(m.engines?.observed_at)],
                 ["Observation digest", a.observation_digest],
                 ["Human report", m.investigation ? "Recorded" : "None"],
@@ -465,6 +571,34 @@ export default function Incident({
         <div className="ix-grid">
           <section className="panel">
             <h2>Delivery evidence</h2>
+            {d && (
+              <div
+                className={
+                  "nx-proof " +
+                  (comparison === "matched" ? "matched" : "uncertain")
+                }
+              >
+                <small>{d.repository}</small>
+                <div>
+                  <span>
+                    Build
+                    <Fingerprint hash={d.build?.digest} />
+                    <strong>{short(d.build?.digest)}</strong>
+                  </span>
+                  <ArrowRight />
+                  <span>
+                    Runtime
+                    <Fingerprint hash={d.runtime?.digest} />
+                    <strong>{short(d.runtime?.digest)}</strong>
+                  </span>
+                </div>
+                <p>
+                  {comparison === "matched"
+                    ? "Artifact matched at observation"
+                    : words(comparison)}
+                </p>
+              </div>
+            )}
             <Chain nodes={nodes.slice(1, 4)} />
             <button onClick={() => navigateWorkspace("graph", m.mission_id)}>
               Inspect candidate link <ArrowRight />
@@ -475,6 +609,23 @@ export default function Incident({
             <Details
               items={[
                 ["Repository", d?.repository],
+                [
+                  "GitHub Actions",
+                  d && (
+                    <a
+                      href={
+                        "https://github.com/" +
+                        d.repository +
+                        "/actions/runs/" +
+                        d.run_id
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {"Run #" + d.run_id + " ↗"}
+                    </a>
+                  ),
+                ],
                 ["CI revision", d?.source_sha],
                 ["CI result", d?.ci],
                 ["Build digest", d?.build?.digest],
@@ -671,6 +822,7 @@ export default function Incident({
             ))}
             <Details
               items={[
+                ["Workflo evidence", a.inspection_digest],
                 ["Facts digest", a.facts_digest],
                 ["Preview digest", p?.preview_digest],
                 ["Delivery digest", a.delivery_digest],
