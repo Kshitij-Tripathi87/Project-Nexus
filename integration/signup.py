@@ -165,7 +165,8 @@ class Disposable:
 async def disposable():
     proc = await asyncio.create_subprocess_exec(
         "node",
-        ".engines/handrail/tests/node_modules/tsx/dist/cli.mjs",
+        "--import",
+        "./.engines/handrail/tests/node_modules/tsx/dist/loader.mjs",
         "integration/handrail_signup.mts",
         cwd=ROOT,
         env=environment(),

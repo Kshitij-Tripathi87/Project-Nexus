@@ -1,5 +1,9 @@
 # Pilot preservation register
 
+## P8 · Mission evidence integrity · 2026-12-31
+
+Preserved P7 main 897b7f18f7a79a8ce0f38654e55d78eb0935b184ef6d1454128314f535b8e383 and v1 audit semantics. Migration 017 adds tenant-scoped append-only records. No production migration performed. [Qualification and rollback](../integration/P8-qualification.md).
+
 ## P7 · 2026-12-30
 
 P6 base 6df25d1 preserved. No changes to external engines or their existing local pilot patches. P7 adds migration 016, control-plane response handling, console and tests. [Qualification record](../integration/P7-qualification.md).

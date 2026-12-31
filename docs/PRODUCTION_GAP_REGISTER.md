@@ -1,5 +1,9 @@
 # Production gap register
 
+## P8 · Mission evidence integrity · 2026-12-31
+
+OPEN. Reviewed source attribution is available. QA, trusted deployment evidence, authorized partner replay, independent review, Gate B and live business authority remain unqualified. [Qualification and rollback](../integration/P8-qualification.md).
+
 ## P7 incident response · 2026-12-30
 
 PARTIAL. [Qualification and rollback](../integration/P7-qualification.md). The incident workflow uses synthetic provider evidence. Real customer routing, independent review, worker availability, retention and production keys remain unqualified.

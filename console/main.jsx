@@ -252,7 +252,7 @@ function Dialog({ action, mission, me, close, send, busy, error }) {
           <label>
             Project <code>{me.scope.project}</code>
             Environment <code>{me.scope.environment}</code>
-            {me.synthetic && me.shadow_available && <>Workflow
+            {me.shadow_available && <>Workflow
             <select
               value={profile}
               onChange={(e) => setProfile(e.target.value)}
@@ -830,7 +830,7 @@ function Console({managed,onAccess,onLogout,expired}) {
                     <span title={r.owner_id}><small>Owner</small>{r.owner_id === me.actor ? "You" : short(r.owner_id)}</span>
                     <State value={tab === 3 ? (r.reviewed ? "Reviewed in shadow" : "Previewed") : r.state} />
                     <span className={attention(r) ? "blockedText" : ""}>
-                      <small>Blocker</small>{label(r.attention_reason || r.blocker ||
+                      <small>Blocker</small>{label(r.assessment?.blockers[0] || r.attention_reason || r.blocker ||
                         (r.state === "awaiting_plan" ? "Plan review" : r.state === "observed" ? "Deployment unconfirmed" : r.state === "needs_review" ? "Review required" : "None reported"))}
                     </span>
                   </button>
@@ -862,6 +862,7 @@ function Console({managed,onAccess,onLogout,expired}) {
                 <strong>{m.plan.profile}</strong>
                 <span>No target writes</span>
               </div>
+              {m.assessment && <div className="row context"><strong>Artifact · {label(m.assessment.comparison)}</strong><span>Candidate · {label(m.assessment.relationship)}</span><span>Next · {label(m.assessment.next_action)} ({m.assessment.required_role})</span></div>}
               {tab === 3 ? <Inspector {...{m, me, shown, open, review}} events={focus.events} disabled={busy || !!error} /> : <>
               {m.engines?.handrail.preview_digest && m.plan.profile === "shadow.v1" &&
                 <button disabled={busy} onClick={() => {setTab(3); setQuery(""); open(m.mission_id,3);}}>Inspect shadow preview</button>}

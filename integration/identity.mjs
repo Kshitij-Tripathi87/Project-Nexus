@@ -36,6 +36,7 @@ try {
   const engineer=await login("browser-engineer");
   await button(engineer,"New mission").click();
   await engineer.getByLabel("Defect summary").fill("Investigate stale subscription");
+  await engineer.locator("select").filter({hasText:"Staging shadow preview"}).selectOption("shadow.v1")
   await button(engineer,"Create mission").click();
   await engineer.getByRole("heading",{name:"Investigate stale subscription"}).waitFor();
   await engineer.getByRole("navigation").getByText("All missions").click();
@@ -242,6 +243,13 @@ try {
     await click("Export evidence")
     await (await closed).saveAs(".engines/p7-closed.json")
     await capture7("resolved")
+    await engineer.locator(".ir").getByRole("button",{name:"Incident graph",exact:true}).click()
+    const panel=engineer.locator(".nx-assess")
+    for(const name of ["Resolved","No preview","unlinked","matched"])await panel.getByText(name,{exact:true}).waitFor()
+    await engineer.screenshot({path:".engines/p8-recovered.png",fullPage:true})
+    await click("Propose candidate link")
+    await panel.getByText("proposed",{exact:true}).waitFor()
+    assert.equal(await button(engineer,"Confirm candidate link").count(),0)
     console.log("P7 drift to incident, assignment, acknowledgment, escalation, export, graph, recovery and human closure passed")
   }
   await owner.reload()
@@ -254,6 +262,19 @@ try {
   const visit=text=>reviewer.locator(".nx-nav").getByText(text,{exact:true}).click()
   const press=text=>button(reviewer,text).click()
   const shot=name=>reviewer.screenshot({path:".engines/p4-"+name+".png",fullPage:true,animations:"disabled"})
+  if(!live){
+    await visit("Incident graph")
+    await button(reviewer,"Confirm candidate link").waitFor()
+    await reviewer.getByText("Inspect proof and plan identifiers").click()
+    await reviewer.getByText(/Deployment · github:42/).waitFor()
+    await reviewer.screenshot({path:".engines/p8-review.png",fullPage:true})
+    await press("Confirm candidate link")
+    await reviewer.locator(".nx-assess").getByText("reviewed",{exact:true}).waitFor()
+    await reviewer.screenshot({path:".engines/p8-reviewed.png",fullPage:true})
+    const packet=reviewer.waitForEvent("download")
+    await press("Export assessment")
+    await (await packet).saveAs(".engines/p8-assessment.json")
+  }
   await visit("Approval inbox")
   await reviewer.getByRole("button",{name:/Observer runs/}).click()
   await reviewer.getByText("Read denied",{exact:true}).waitFor()

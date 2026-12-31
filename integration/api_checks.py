@@ -669,6 +669,11 @@ async def exercise_api(binding, engines, *, expired_preview=False, set_revision=
                 "data"
             ]
             assert inspector["review_target"] == policy.customer_id
+            assessed = inspector["assessment"]
+            assert assessed["authority"] == "shadow_only" and not assessed["execution_allowed"]
+            assert assessed["feedback_current"] is (not expired_preview)
+            assert assessed["handrail_id"] == hr["id"]
+            assert assessed["workflo_id"] == detail["engines"]["workflo"]["id"]
             if expired_preview:
                 assert response.status_code == 409, response.text
             else:

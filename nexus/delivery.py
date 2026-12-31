@@ -303,6 +303,12 @@ def install_delivery(
             record = await mission(db, mid)
             if record["version"] != body.mission_version:
                 raise Problem(409, "MISSION_CHANGED")
+            observed_id = await db.fetchval(
+                "SELECT id FROM nexus.delivery WHERE tenant=$1 AND binding=$2 AND mission=$3 ORDER BY observed_at DESC,id LIMIT 1",
+                s.tenant,
+                cfg.binding_id,
+                mid,
+            )
         try:
             async with asyncio.timeout(12):
                 token = None
@@ -320,6 +326,20 @@ def install_delivery(
             AttributeError,
             RecursionError,
         ):
+            if observed_id:
+                async with access(g, True) as db:
+                    previous = await check(db)
+                    if previous:
+                        return result(req, previous)
+                    if await mission(db, mid) == record:
+                        await db.execute(
+                            """INSERT INTO nexus.delivery_gaps(tenant,binding,delivery,actor)
+                        VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING""",
+                            s.tenant,
+                            cfg.binding_id,
+                            observed_id,
+                            g.actor,
+                        )
             raise Problem(502, "PROVIDER_UNCONFIRMED") from None
         subject = context(cfg, mid, record["plan_digest"], ci)
         async with access(g, True) as db:
@@ -360,7 +380,7 @@ def install_delivery(
 
     @api.get(prefix + "/missions/{mid}/incident-graph")
     async def graph(req: Request, mid: UUID, g=identity):
-        async with access(g) as db:
+        async with access(g, snapshot=True) as db:
             m = await mission(db, mid)
             row = await db.fetchrow(
                 base + " AND mission=$3 ORDER BY observed_at DESC,id LIMIT 1",
@@ -369,28 +389,14 @@ def install_delivery(
                 mid,
             )
             delivery = project(row) if row else None
-            blocker = "no_observation"
-            if delivery:
-                blocker = delivery["finding"]
-                if (
-                    delivery["plan_digest"] != m["plan_digest"]
-                    or delivery["mission_version"] != m["version"]
-                ):
-                    blocker = "mission_changed"
-                elif not source or delivery["config_digest"] != source_pin(cfg):
-                    blocker = "configuration_changed"
-                elif (
-                    blocker == "matched"
-                    and int(datetime.now(UTC).timestamp())
-                    - delivery["runtime"]["timestamp"]
-                    > 300
-                ):
-                    blocker = "stale_observation"
+            from nexus.assessment import load
             from nexus.integrations import snapshot
 
+            assessment = await load(db, cfg, mid, Problem)
+            blocker = assessment["comparison"]
             sync = await snapshot(db, cfg, row["id"]) if row else None
-            if sync and sync["drift"] and blocker == "matched":
-                blocker = sync["drift"][0]
+            if sync and assessment["refresh"]:
+                sync["drift"] = assessment["refresh"]["drift"]
             observed = await db.fetchval(
                 "SELECT result FROM nexus.observations WHERE tenant=$1 AND mission=$2",
                 s.tenant,
@@ -402,7 +408,7 @@ def install_delivery(
                 a.body->>'plan_digest' AS plan_digest,r.decision FROM nexus.governance a
                 LEFT JOIN nexus.trace_reviews r ON (r.tenant,r.binding,r.run_id)=(a.tenant,a.binding,a.id)
                 WHERE a.tenant=$1 AND a.binding=$2 AND a.kind='agent-runs' AND a.body->>'mission_id'=$3
-                AND a.body->>'consumed_grant' IS NOT NULL ORDER BY a.recorded_at DESC LIMIT 50""",
+                AND a.body->>'consumed_grant' IS NOT NULL ORDER BY a.recorded_at DESC LIMIT 51""",
                 s.tenant,
                 cfg.binding_id,
                 str(mid),
@@ -419,10 +425,13 @@ def install_delivery(
                     "delivery": delivery,
                     "refresh": sync,
                     "finding": blocker,
+                    "assessment": assessment,
+                    "runs_truncated": len(runs) > 50,
+                    "runs_limit": 50,
                     "workflo": obs.get("workflo", {}).get("status"),
                     "handrail": obs.get("handrail", {}).get("status"),
                     "feedback": feedback,
-                    "runs": [dict(r) for r in runs],
+                    "runs": [dict(r) for r in runs[:50]],
                     "authority": "shadow_only",
                 }
             )

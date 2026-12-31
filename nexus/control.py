@@ -93,11 +93,12 @@ class Coordinator:
         )
 
     @asynccontextmanager
-    async def transaction(self):
+    async def transaction(self, *, snapshot=False):
         if self.db is not None:
             yield self.db
             return
-        async with self.pool.acquire() as db, db.transaction():
+        isolation = "repeatable_read" if snapshot else None
+        async with self.pool.acquire() as db, db.transaction(isolation=isolation):
             await db.execute(
                 "SELECT set_config('nexus.tenant',$1,true)", str(self.scope.tenant)
             )

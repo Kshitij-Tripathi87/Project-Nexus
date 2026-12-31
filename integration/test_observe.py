@@ -97,3 +97,25 @@ async def test_no_partial_success(fault):
             await observe(b, wf, hr, "wf-test", "hr-test")
         assert "private" not in str(exc.value)
         assert calls == ["wf", "hr"]
+
+
+def test_redacted_change_round_trip():
+    from pydantic import ValidationError
+
+    from nexus.observe import StoredChange, TierChange
+
+    native = TierChange(
+        customer_id="cus_demo",
+        before="standard",
+        after="priority",
+        policy_version=1,
+        previewed_at="2026-12-31T03:00:00Z",
+        expires_at="2026-12-31T03:30:00Z",
+    )
+    stored = native.model_dump(mode="json")
+    assert "customer_id" not in stored
+    assert StoredChange.model_validate(stored).model_dump(mode="json") == stored
+    with pytest.raises(ValidationError):
+        TierChange.model_validate(stored)
+    with pytest.raises(ValidationError):
+        StoredChange.model_validate({**stored, "customer_id": "cus_demo"})

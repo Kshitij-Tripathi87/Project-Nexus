@@ -213,6 +213,7 @@ def run():
                 cases = [
                     "integration/test_control_plane.py",
                     "integration/test_identity.py",
+                    "integration/test_assessment.py",
                     "integration/test_demo.py",
                     "integration/test_i4_db.py",
                 ]

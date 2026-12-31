@@ -92,13 +92,13 @@ def install_governance(
     base = "SELECT * FROM nexus.governance WHERE tenant=$1 AND binding=$2 "
 
     @asynccontextmanager
-    async def access(g, writing=False, reviewing=False):
+    async def access(g, writing=False, reviewing=False, *, snapshot=False):
         if writing and (
             not config.enabled or g.role != ("reviewer" if reviewing else "engineer")
         ):
             raise Problem(403, "GOVERNANCE_READ_ONLY")
         c = coordinator(g.actor)
-        async with c.transaction() as db:
+        async with c.transaction(snapshot=snapshot) as db:
             if writing:
                 await db.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
@@ -484,6 +484,11 @@ def install_governance(
         synthetic,
     )
 
+    from nexus.assessment import install as install_assessment
+
+    install_assessment(
+        api, prefix, config, identity, access, result, Problem, signer, authorized
+    )
     from nexus.delivery import install_delivery
     from nexus.integrations import install as install_integrations
     from nexus.response import install as install_response

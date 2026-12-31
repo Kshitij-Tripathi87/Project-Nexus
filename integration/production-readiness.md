@@ -1,5 +1,9 @@
 # Pilot-to-production assessment
 
+## P8 · Mission evidence integrity · 2026-12-31
+
+Production NO-GO. Shadow attribution and an incomplete signed assessment are demonstrated locally. Customer writes, external inference and autonomous repair remain off. [Qualification and rollback](../integration/P8-qualification.md).
+
 ## P7 incident response · 2026-12-30
 
 PARTIAL. [Qualification and rollback](../integration/P7-qualification.md). The incident workflow uses synthetic provider evidence. Real customer routing, independent review, worker availability, retention and production keys remain unqualified.

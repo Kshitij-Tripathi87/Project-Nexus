@@ -53,7 +53,9 @@ function download(data) {
     new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
   );
   link.href = url;
-  link.download = "incident-" + data.record.mission.id + ".json";
+  link.download = data.record.identity
+    ? "assessment-" + data.record.identity.mission + ".json"
+    : "incident-" + data.record.mission.id + ".json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -67,6 +69,186 @@ function Node({ icon: Icon, label, value, meta }) {
       <strong>{value || "Not observed"}</strong>
       <small>{meta}</small>
     </div>
+  );
+}
+function Assessment({ a, me, request, reload }) {
+  const [problem, fail] = useState(""),
+    [busy, wait] = useState(false);
+  const retry = useRef({});
+  const link = a.proposable_link;
+  const path = "missions/" + a.identity.mission + "/assessment";
+  async function act(action) {
+    wait(true);
+    fail("");
+    try {
+      if (action === "export") {
+        const packet = (await request(path + "/export")).data;
+        if (packet.record.facts_digest !== a.facts_digest)
+          throw Error("Evidence changed. Refresh before exporting.");
+        download(packet);
+        return;
+      }
+      const {
+        affected_sha,
+        candidate_sha,
+        delivery_id,
+        repository_id,
+        attempt,
+      } = link;
+      const body = JSON.stringify({
+        affected_sha,
+        candidate_sha,
+        delivery_id,
+        repository_id,
+        attempt,
+        action,
+        facts_digest: a.facts_digest,
+      });
+      if (retry.current.body !== body)
+        retry.current = { body, key: crypto.randomUUID() };
+      await request(path + "/candidate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": retry.current.key,
+        },
+        body,
+      });
+      reload((v) => v + 1);
+    } catch (e) {
+      fail(e.message + " Refresh and inspect the latest evidence.");
+    } finally {
+      wait(false);
+    }
+  }
+  const pending = a.relationship === "proposed";
+  const reviewer =
+    pending &&
+    me.enabled &&
+    me.role === "reviewer" &&
+    me.actor !== a.candidate.proposer;
+  return (
+    <section className="gv-panel nx-assess" aria-label="Mission assessment">
+      <div className="gv-head">
+        <h2>Mission assessment</h2>
+        <Badge value="unverified" />
+      </div>
+      <div className="nx-facts">
+        <div>
+          <small>Artifact comparison</small>
+          <strong>{text(a.comparison)}</strong>
+        </div>
+        <div>
+          <small>Candidate link</small>
+          <strong>{a.relationship}</strong>
+        </div>
+        <div>
+          <small>Drift incident</small>
+          <strong>
+            {a.incident
+              ? a.incident.resolved
+                ? "Resolved"
+                : "Open"
+              : "None recorded"}
+          </strong>
+        </div>
+        <div>
+          <small>Record review</small>
+          <strong>
+            {a.preview === "missing"
+              ? "No preview"
+              : a.preview === "stale"
+                ? "Stale"
+                : a.feedback_current
+                  ? "Feedback recorded"
+                  : "Pending"}
+          </strong>
+        </div>
+      </div>
+      <div className="nx-decision">
+        <div>
+          <strong>Next · {text(a.next_action)}</strong> · {a.required_role}
+          <small>
+            Independent QA unproven · Customer writes disabled · As of{" "}
+            {date(a.evaluated_at)}
+          </small>
+        </div>
+        <button disabled={busy} onClick={() => act("export")}>
+          <Download size={14} />
+          Export assessment
+        </button>
+      </div>
+      {link && (
+        <div className="nx-link">
+          <strong>
+            {link.repository} · CI #{link.run_id} / attempt {link.attempt}
+          </strong>
+          <code>
+            {a.relationship === "unlinked"
+              ? "Plan source to confirm"
+              : "Plan source"}{" "}
+            · {link.affected_sha}
+          </code>
+          <code>Candidate revision · {link.candidate_sha}</code>
+          <details>
+            <summary>Inspect proof and plan identifiers</summary>
+            <code>
+              Plan r{link.plan_revision} · {link.plan_digest}
+            </code>
+            <code>
+              Repository {link.repository_id} · {link.object_format} · Workflow{" "}
+              {link.workflow_id}
+            </code>
+            <code>Build · {a.delivery.build.digest}</code>
+            <code>Runtime · {a.delivery.runtime.digest}</code>
+            <code>
+              Deployment · {a.delivery.runtime.deployment} ·{" "}
+              {date(a.delivery.runtime.timestamp * 1000)}
+            </code>
+            <code>Delivery · {link.delivery_id}</code>
+          </details>
+          {a.candidate && (
+            <small>
+              Last proposal by {a.candidate.proposer} ·{" "}
+              {date(a.candidate.proposed_at)}
+            </small>
+          )}
+          {a.candidate?.reviewer && (
+            <small>
+              Last review by {a.candidate.reviewer} ·{" "}
+              {date(a.candidate.recorded_at)}
+            </small>
+          )}
+          <small>
+            Review links this exact delivery to the plan. It grants no execution
+            rights.
+          </small>
+          {me.enabled &&
+            me.role === "engineer" &&
+            !pending &&
+            a.relationship !== "reviewed" && (
+              <button disabled={busy} onClick={() => act("propose")}>
+                Propose candidate link
+              </button>
+            )}
+          {reviewer && (
+            <div className="dl-links">
+              <button disabled={busy} onClick={() => act("reject")}>
+                Reject link
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => act("review")}
+              >
+                Confirm candidate link
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+    </section>
   );
 }
 function Graph({ doc, navigate, title }) {
@@ -112,7 +294,7 @@ function Graph({ doc, navigate, title }) {
               />
               <Node
                 icon={Box}
-                label="Deployment assurance"
+                label="Artifact comparison"
                 value={text(finding)}
                 meta={d?.runtime?.deployment || "No runtime identity"}
               />
@@ -477,14 +659,22 @@ export default function Delivery({ request, page, me, navigate, anchor }) {
                 Create a mission to see its evidence.
               </div>
             ) : doc?.record.mission.id === mission ? (
-              <div className="gv-grid">
-                <Graph
-                  {...{ doc, navigate }}
-                  title={
-                    data.missions.find((x) => x.mission_id === mission)?.intent
-                  }
+              <>
+                <Assessment
+                  key={doc.record.assessment.facts_digest}
+                  a={doc.record.assessment}
+                  {...{ me, request, reload }}
                 />
-              </div>
+                <div className="gv-grid">
+                  <Graph
+                    {...{ doc, navigate }}
+                    title={
+                      data.missions.find((x) => x.mission_id === mission)
+                        ?.intent
+                    }
+                  />
+                </div>
+              </>
             ) : (
               !err && <p>Loading evidence…</p>
             )

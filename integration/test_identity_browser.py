@@ -206,6 +206,34 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                     "build_missing" if live else "matched"
                 )
                 assert graph["record"]["authority"] == "shadow_only"
+                if not live:
+                    from nexus.audit import verify_assessment
+
+                    before = graph["record"]["assessment"]
+                    packet = parse(Path(".engines/p8-assessment.json").read_text())
+                    after = verify_assessment(
+                        packet, signer.public_key(), before["identity"]
+                    )
+                    assert (
+                        history[0]["body"]["subject"] == before["identity"]["mission"]
+                    )
+                    assert after["incident"]["resolved"] and not before["incident"]
+                    assert (
+                        before["relationship"] == "unlinked"
+                        and after["relationship"] == "reviewed"
+                    )
+                    assert before["facts_digest"] != after["facts_digest"]
+                    for a in (before, after):
+                        assert (
+                            a["state"] == "awaiting_plan"
+                            and a["comparison"] == "matched"
+                        )
+                        assert not a["workflo_id"] and not a["handrail_id"]
+                        assert not a["feedback"] and not a["execution_allowed"]
+                    assert after["next_action"] == "review_plan"
+                    print(
+                        "P8 reviewed link, resolved drift, pending plan and absent previews verified"
+                    )
                 Path(".engines/p5-" + suffix + ".pub").write_text(
                     signer.public_key().public_bytes_raw().hex()
                 )

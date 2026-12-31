@@ -42,13 +42,16 @@ class Inspection(BaseModel):
     evidence: Evidence
 
 
-class TierChange(BaseModel):
-    customer_id: str = Field(exclude=True, pattern=r"^cus_[a-zA-Z0-9_-]{1,64}$")
+class StoredChange(BaseModel, extra="forbid"):
     before: str = Field(pattern=r"^[a-z_]{1,40}$")
     after: Literal["priority"]
     policy_version: int = Field(strict=True, ge=1)
     previewed_at: AwareDatetime
     expires_at: AwareDatetime
+
+
+class TierChange(StoredChange):
+    customer_id: str = Field(exclude=True, pattern=r"^cus_[a-zA-Z0-9_-]{1,64}$")
 
 
 class Proposal(BaseModel):
@@ -122,6 +125,15 @@ class Observation(BaseModel):
     workflo: Inspection
     handrail: Proposal
     verdict: Literal["unverified"] = "unverified"
+
+
+class StoredProposal(Proposal, extra="forbid"):
+    change: StoredChange | None = None
+
+
+class StoredObservation(Observation, extra="forbid"):
+    """Validate persisted evidence without reintroducing the excluded target ID."""
+    handrail: StoredProposal
 
 
 class Unavailable(RuntimeError):
