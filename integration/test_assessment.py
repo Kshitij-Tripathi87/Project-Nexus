@@ -165,7 +165,7 @@ def test_independent_report_and_deployment_identity():
         run_id=4,
         mission_version=4,
         deployment_id=7,
-        build=dict(common, subject="build"),
+        build=dict(common, subject="build") | {"timestamp": 98},
         runtime=dict(common, subject="runtime", deployment="7", healthy=True),
         regression=dict(record, signature=signed),
     )
@@ -191,6 +191,9 @@ def test_independent_report_and_deployment_identity():
     }
     assert deployment_status(pins, body, deployment, status, 100)["status_id"] == 8
     for change in (
+        {"id": True},
+        {"id": 0},
+        {"created_at": "1970-01-01T00:01:37Z"},
         {"state": "inactive"},
         {"environment": "other"},
         {"performed_via_github_app": {"id": 5}},

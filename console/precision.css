@@ -404,7 +404,7 @@
   .nx-app .ix-tabs button {
     white-space: nowrap;
   }
-  .ix-meta div {
+  .ix-meta > div {
     grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
   }
 }

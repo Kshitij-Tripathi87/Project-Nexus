@@ -55,6 +55,17 @@ for (const name of [
   "001_control_plane",
   "002_backend_scale_and_harness",
   "003_production_identity_and_lifecycle",
+  "004_billing_metering_and_subscriptions",
+  "005_edge_credentials",
+  "006_durable_notification_envelopes",
+  "007_durable_billing_and_seat_caps",
+  "008_evidence_v2_and_key_lifecycle",
+  "009_checkpoint_outbox_and_anchors",
+  "010_durable_restart_recovery",
+  "011_integrations_registry",
+  "012_alerts_and_incidents",
+  "013_developer_role_and_session_revocation",
+  "014_alert_signals_worker_health_and_tenant_fks",
 ])
   cpDb.exec(sql("sqlite/" + name));
 const targetPath = resolve(dir, "customers.sqlite");

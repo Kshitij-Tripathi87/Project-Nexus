@@ -34,13 +34,16 @@ def verify(graph, journal, identity, nexus_key, provider):
     link = a["candidate"]["link"]
     evidence = d["context"]
     pins = GitHubSource.model_validate(provider)
-    observation = Inspection.model_validate({k: d[k] for k in Inspection.model_fields if k in d})
+    observation = Inspection.model_validate(
+        {k: d[k] for k in Inspection.model_fields if k in d}
+    )
     if (
         len({pins.builder, pins.observer, nexus_key}) != 3
         or pins.qa_key == nexus_key
         or a["execution_allowed"] is not False
         or a["authority"] != "shadow_only"
-        or a["qa"] != (
+        or a["qa"]
+        != (
             "passed"
             if observation.regression and pins.qa_plan_digest == identity["plan_digest"]
             else "unproven"
@@ -128,24 +131,49 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
 
+    current = (args.folder / "p12-graph.json").is_file()
+    prefix = "p12" if current else "p10"
+
     def read(name):
-        path = args.folder / f"p10-{name}.json"
+        path = args.folder / f"{prefix}-{name}.json"
         if path.stat().st_size > 16_777_216:
             raise ValueError("Oversized record")
         return parse(path.read_text())
 
     if regression := read("graph")["record"]["delivery"].get("regression"):
         import hashlib
-        raw = (args.folder / "p11-workflo.json").read_bytes()
+
+        report = args.folder / ("p12-workflo.json" if current else "p11-workflo.json")
+        if report.stat().st_size > 16_777_216:
+            raise ValueError("Oversized report")
+        raw = report.read_bytes()
         if "sha256:" + hashlib.sha256(raw).hexdigest() != regression["report"]:
             raise ValueError("Regression report differs from signed digest")
+        if current:
+            cases = parse(raw.decode())
+            facts = read("graph")["record"]["assessment"]
+            case = cases[-1]
+            old, inspected = case["observations"]
+            if (
+                len(cases) != regression["passed"]
+                or case["case"] != "workflo.inspection.revision_retention"
+                or inspected["run"] != facts["inspected_run"]
+                or inspected["source"] != facts["inspected_sha"]
+                or old["source"] == inspected["source"]
+                or old["run"] == inspected["run"]
+                or not old["proof"]
+                or not inspected["proof"]
+            ):
+                raise ValueError("Regression does not cover the inspected revision")
+    elif current:
+        raise ValueError("P12 requires a regression report")
     print(
         encode(
             verify(
                 read("graph"),
                 read("journal"),
                 read("context"),
-                (args.folder / "p10-public.hex").read_text().strip(),
+                (args.folder / f"{prefix}-public.hex").read_text().strip(),
                 read("delivery")["provider"],
             )
         )

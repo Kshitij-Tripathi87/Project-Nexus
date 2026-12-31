@@ -1,4 +1,4 @@
-"""P10. Disposable native staging only. Run via integration/run_pg.py --joined."""
+"""P12. Disposable native staging only. Run via integration/run_pg.py --joined."""
 
 import asyncio
 import hashlib
@@ -81,9 +81,24 @@ async def listen(app):
             await task
 
 
+def checked_handrail():
+    tests = OUT / "handrail-p12/tests"
+    version = subprocess.check_output(
+        ["git", "-C", str(tests), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if (
+        version != "ca81267af969ab20611574dafdcded217d86acc0d9ac0b94820610f408862834"
+        or subprocess.check_output(
+            ["git", "-C", str(tests), "status", "--porcelain", "--untracked-files=no"]
+        )
+    ):
+        raise RuntimeError("Expected clean Handrail P12 pin")
+    return tests
+
+
 @asynccontextmanager
 async def handrail():
-    tests = OUT / "handrail/tests"
+    tests = await asyncio.to_thread(checked_handrail)
     script = TMP / "joined.mts"
     script.write_bytes((ROOT / "integration/joined.mts").read_bytes())
     modules = TMP / "node_modules"
@@ -150,16 +165,6 @@ def bundle():
         path.write_bytes(data)
         manifest[name] = hashlib.sha256(data).hexdigest()
     return target, digest(manifest)
-
-
-def measure(target):
-    return digest(
-        {
-            p.relative_to(target).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in target.rglob("*")
-            if p.is_file()
-        }
-    )
 
 
 async def native(wf, image):
@@ -237,10 +242,24 @@ async def native(wf, image):
     rid = run["run_id"]
     m = await post("/v2/runs/" + rid + "/missions", {"org": org, "project": pid}, {})
     assert m["status"] == "completed" and m["source_commit"] == SHA
+    from integration.revision_regression import check
+
+    previous = "25f02dd2b12672bebc206aa4f57660573f9049da"
+    alt = await post(
+        "/v2/runs",
+        {"org": org},
+        dict(common, project_id=pid, commit=previous, policy_digest=policy["digest"]),
+    )
+    second = await post(
+        "/v2/runs/" + alt["run_id"] + "/missions", {"org": org, "project": pid}, {}
+    )
+    case = await check(wf, headers, org, pid, m, second, SHA, previous)
     print("Workflo admitted and inspected pinned revision", flush=True)
-    return {"org": org, "project": pid, "run": rid, "mission": m["id"]}, headers[
-        "Authorization"
-    ].split()[1]
+    return (
+        case,
+        {"org": org, "project": pid, "run": rid, "mission": m["id"]},
+        headers["Authorization"].split()[1],
+    )
 
 
 def stage_regression(target):
@@ -281,9 +300,18 @@ def stage_regression(target):
         )
         cases = ET.parse(report).findall(".//testcase")
         assert len(cases) == 1 and len(cases[0]) == 0
-        reports.append(report.read_text(encoding="utf8"))
+        xml = ET.parse(report)
+        for suite_node in xml.iter("testsuite"):
+            suite_node.attrib.pop("hostname", None)
+        reports.append(ET.tostring(xml.getroot(), encoding="unicode"))
+    return reports, suite
+
+
+def summarize(reports, suite, case):
+    reports.append(case)
+    suite += (ROOT / "integration/revision_regression.py").read_bytes()
     raw = encode(reports).encode()
-    (OUT / "p11-workflo.json").write_bytes(raw)
+    (OUT / "p12-workflo.json").write_bytes(raw)
     return {
         "passed": len(reports),
         "report": "sha256:" + hashlib.sha256(raw).hexdigest(),
@@ -304,14 +332,15 @@ async def main():
         AGENT_EVIDENCE_DIR=str(TMP / "proof"),
     )
     built_at = int(time.time())
-    regression = stage_regression(target)
+    reports, suite = stage_regression(target)
     from app.db.database import verify_production_database
     from app.main import app
 
     assert (await verify_production_database())["runtime_role"] == "workflo_runtime"
     assert Path(sys.modules["app.main"].__file__).resolve() == target / "main.py"
     async with listen(app) as wf:
-        ids, token = await native(wf, image)
+        case, ids, token = await native(wf, image)
+        regression = summarize(reports, suite, case)
         async with (
             handrail() as (hr, info),
             asyncpg.create_pool(
@@ -324,21 +353,36 @@ async def main():
                 environment=info["environment"],
                 proposal=info["sources"][0]["proposal"],
             )
-            await journey(
-                pool,
-                refs,
-                (wf, hr, token, info["token"]),
-                info["sources"],
-                target,
-                image,
-                regression,
-                built_at,
+            monitor = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-I",
+                str(ROOT / "integration/runtime_observer.py"),
+                str(target),
+                str(wf.base_url.port),
+                env=node_environment(),
+                stdin=-1,
+                stdout=-1,
             )
+            try:
+                await journey(
+                    pool,
+                    refs,
+                    (wf, hr, token, info["token"]),
+                    info["sources"],
+                    monitor,
+                    image,
+                    regression,
+                    built_at,
+                )
+            finally:
+                if monitor.returncode is None:
+                    monitor.kill()
+                await monitor.wait()
 
 
-async def journey(pool, refs, engines, sources, target, image, regression, built_at):
+async def journey(pool, refs, engines, sources, monitor, image, regression, built_at):
     scope = Scope(*(uuid4() for _ in range(4)))
-    signer, builder, observer = (Ed25519PrivateKey.generate() for _ in range(3))
+    signer, builder = (Ed25519PrivateKey.generate() for _ in range(2))
     tokens = {
         role: secrets.token_urlsafe(32) for role in ("reader", "engineer", "reviewer")
     }
@@ -368,7 +412,9 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
         repository_id=1349159182,
         workflow_id=344296312,
         builder=public(builder),
-        observer=public(observer),
+        observer=(await asyncio.wait_for(monitor.stdout.readline(), 10))
+        .decode()
+        .strip(),
     )
 
     class Staging(Config):
@@ -385,7 +431,7 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
         worker_id=c.actor,
         grants=grants,
         binding_id=bid,
-        signing_id="p10-disposable",
+        signing_id="p12-disposable",
         dispatch_public_hex=public(signer),
         policy=policy,
         github=github,
@@ -451,6 +497,28 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
             "source_sha": SHA,
             "mission_version": a["identity"]["version"],
         }
+        from nexus.delivery import client
+
+        # Query the provider directly. Discovery cannot stand in for a signed rollout.
+        async with client() as external:
+            response = await external.get(
+                f"/repos/{REPO}/deployments", params={"sha": SHA, "per_page": 1}
+            )
+            results = response.raise_for_status().json()
+            if not isinstance(results, list) or len(results) > 1:
+                raise ValueError("Invalid deployment lookup")
+            (OUT / "p12-discovery.json").write_text(
+                encode(
+                    {
+                        "repository": REPO,
+                        "source": SHA,
+                        "observed": int(time.time()),
+                        "latest_id": results[0]["id"] if results else None,
+                        "qualifies": False,
+                    }
+                )
+            )
+            print("GitHub deployment candidate found:", bool(results), flush=True)
         ci = await read_ci(github, Inspection(**payload))
         assert ci["ci"] == "passed"
         subject = context(cfg, mid, m["plan_digest"], ci)
@@ -482,13 +550,12 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
             **fields,
             "signature": qa_signer.sign(encode(statement).encode()).hex(),
         }
-        health = (await engines[0].get("/v1/health")).raise_for_status().json()
-        assert health == {"status": "ok", "service": "control-plane"}
-        observed = measure(target)
-        assert observed == image
-        payload["runtime"] = proof_for(
-            observer, "runtime", observed, "loopback." + str(bid), True
+        raw, _ = await asyncio.wait_for(
+            monitor.communicate((encode(subject) + "\n").encode()), timeout=15
         )
+        if monitor.returncode:
+            raise RuntimeError("Observer failed")
+        payload["runtime"] = json.loads(raw)
         delivered = await request(root + "/delivery", payload)
         assert delivered["finding"] == "matched", delivered["finding"]
         print("GitHub and running Workflo source bundle matched", image, flush=True)
@@ -520,7 +587,7 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
         )
         a = await request(root + "/assessment")
         assert a["record_set"]["counts"]["pending"] == 5
-        print("P10 six native previews, five review slots", flush=True)
+        print("P12 six native previews, five review slots", flush=True)
         await request(
             root + "/records",
             {"action": "agree", "slot": 1, "facts_digest": a["facts_digest"]},
@@ -548,7 +615,7 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
         assert checked["source"] == SHA
         assert a["regression"]["report"] == regression["report"]
         assert a["provider_verification"] == "unproven"
-        (OUT / "p10-graph.json").write_text(encode(graph))
+        (OUT / "p12-graph.json").write_text(encode(graph))
         end = verify_records(packet, signer.public_key(), a["identity"])
         assert end["record_set"]["counts"]["agree"] == 5
         assert not end["execution_allowed"] and end["qa"] == "unproven"
@@ -556,13 +623,13 @@ async def journey(pool, refs, engines, sources, target, image, regression, built
             end["inspection_digest"] == a["inspection_digest"]
             and end["comparison"] == "matched"
         )
-        (OUT / "p10-journal.json").write_text(encode(packet))
-        (OUT / "p10-public.hex").write_text(public(signer))
-        (OUT / "p10-context.json").write_text(encode(a["identity"]))
-        (OUT / "p10-delivery.json").write_text(
+        (OUT / "p12-journal.json").write_text(encode(packet))
+        (OUT / "p12-public.hex").write_text(public(signer))
+        (OUT / "p12-context.json").write_text(encode(a["identity"]))
+        (OUT / "p12-delivery.json").write_text(
             encode({"delivery": delivered, "provider": github.model_dump()})
         )
-        print("P10 authenticated native journey passed", flush=True)
+        print("P12 authenticated native journey passed", flush=True)
 
 
 async def browse(url, tokens, mid):
