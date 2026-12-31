@@ -3777,6 +3777,58 @@
         ],
         "title": "Envelope"
       },
+      "ExternalStage": {
+        "properties": {
+          "function": {
+            "type": "string",
+            "pattern": "^nexus-p14-staging-[0-9a-f]{8}$",
+            "title": "Function"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,9}$",
+            "title": "Version"
+          },
+          "region": {
+            "type": "string",
+            "const": "ap-south-1",
+            "title": "Region"
+          },
+          "package_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Package Digest"
+          },
+          "report_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Report Digest"
+          },
+          "observed_at": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Observed At"
+          },
+          "checks": {
+            "type": "integer",
+            "const": 9,
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "function",
+          "version",
+          "region",
+          "package_digest",
+          "report_digest",
+          "observed_at",
+          "checks"
+        ],
+        "title": "ExternalStage"
+      },
       "Fact": {
         "properties": {
           "native_id": {
@@ -4409,8 +4461,21 @@
           },
           "target": {
             "type": "string",
-            "const": "loopback",
+            "enum": [
+              "loopback",
+              "aws_lambda"
+            ],
             "title": "Target"
+          },
+          "external": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "before": {
             "type": "string",

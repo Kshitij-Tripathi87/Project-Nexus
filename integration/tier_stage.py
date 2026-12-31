@@ -69,7 +69,7 @@ def serve(app, expected):
             child.wait(timeout=5)
 
 
-def probe(tmp, out, commit, expected, label):
+def probe(tmp, out, commit, expected, label, prefix="p13"):
     from probe_engine import assurance as wf
 
     if (
@@ -103,7 +103,7 @@ def probe(tmp, out, commit, expected, label):
     for node in xml.iter("testsuite"):
         node.attrib.pop("hostname", None)
     raw = ET.tostring(xml.getroot())
-    (out / f"p13-{label}.xml").write_bytes(raw)
+    (out / f"{prefix}-{label}.xml").write_bytes(raw)
     print("Workflo", label, counts, flush=True)
     return app, sha(raw)
 
@@ -113,14 +113,14 @@ def tier(api, plan="pro", status="active"):
 
 
 @contextmanager
-def stage(tmp, out):
-    before, red = probe(tmp, out, RED, BASE, "before")
+def stage(tmp, out, prefix="p13"):
+    before, red = probe(tmp, out, RED, BASE, "before", prefix)
     with serve(before, BASE) as api:
         rows = {"cus_" + str(i): tier(api) for i in range(101, 106)}
     if set(rows.values()) != {"standard"}:
         raise ValueError("Expected the active Pro defect")
     (tmp / "affected.json").write_text(json.dumps(rows))
-    fixed, green = probe(tmp, out, GREEN, FIX, "after")
+    fixed, green = probe(tmp, out, GREEN, FIX, "after", prefix)
     app = tmp / "staging" / "tier.py"
     app.parent.mkdir()
     app.write_bytes(fixed.read_bytes())

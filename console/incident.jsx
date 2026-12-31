@@ -91,7 +91,10 @@ function TierProof({ proof, expanded, expired }) {
         <h2>
           <Route /> Active Pro routing
         </h2>
-        <span>Synthetic · Local staging{expired ? " · Historical" : ""}</span>
+        <span>
+          Synthetic · {proof.external ? "AWS Mumbai staging" : "Local staging"}
+          {expired ? " · Historical" : ""}
+        </span>
       </div>
       <div className="tier-flow">
         <div>
@@ -115,16 +118,25 @@ function TierProof({ proof, expanded, expired }) {
           <strong>Priority</strong>
           <span>
             <Check />
-            Package matched
+            {proof.external
+              ? "AWS package matched · v" + proof.external.version
+              : "Package matched"}
           </span>
         </div>
       </div>
       <details open={expanded}>
-        <summary>Workflo probe evidence</summary>
+        <summary>Workflo probe and staging evidence</summary>
         <p>
           The same eight checks ran on both revisions. Only the active Pro case
           failed before the fix. The five stored tiers remain unchanged.
         </p>
+        {proof.external && (
+          <p>
+            Published version verified through AWS API readback, a downloaded
+            package comparison and remote invocations. Independently
+            administered signing remains pending.
+          </p>
+        )}
         <Details
           items={[
             ["Failed test", proof.failed_case],
@@ -132,6 +144,27 @@ function TierProof({ proof, expanded, expired }) {
             ["Before · JUnit", proof.before_report],
             ["After · JUnit", proof.after_report],
             ["Staged app", proof.staged_digest],
+            ...(proof.external
+              ? [
+                  ["Provider", "AWS Lambda · " + proof.external.region],
+                  [
+                    "Published function",
+                    proof.external.function + ":" + proof.external.version,
+                  ],
+                  ["Downloaded package", proof.external.package_digest],
+                  ["Provider observation", proof.external.report_digest],
+                  [
+                    "Remote health and routing",
+                    proof.external.checks + " checks passed",
+                  ],
+                  [
+                    "Observed",
+                    new Date(
+                      proof.external.observed_at * 1000,
+                    ).toLocaleString(),
+                  ],
+                ]
+              : []),
           ]}
         />
       </details>
@@ -157,7 +190,9 @@ function Assurance({ assessment, expired }) {
     ],
     [
       GitBranch,
-      "Deployment provider",
+      regression?.routing?.external
+        ? "Workflo deployment provider"
+        : "Deployment provider",
       expired
         ? "Observation expired"
         : provider

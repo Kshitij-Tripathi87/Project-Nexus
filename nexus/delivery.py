@@ -68,6 +68,16 @@ class Proof(Closed):
     signature: str = Field(pattern=r"^[a-f0-9]{128}$")
 
 
+class ExternalStage(Closed):
+    function: str = Field(pattern=r"^nexus-p14-staging-[0-9a-f]{8}$")
+    version: str = Field(pattern=r"^[1-9][0-9]{0,9}$")
+    region: Literal["ap-south-1"]
+    package_digest: Hex
+    report_digest: Hex
+    observed_at: Number
+    checks: Literal[9]
+
+
 class TierRehearsal(Closed):
     """Supplemental staging observation, never an independent QA or release gate."""
 
@@ -80,7 +90,8 @@ class TierRehearsal(Closed):
     after_report: Hex
     failed_case: Literal["test_active_pro"]
     passed: Literal[8]
-    target: Literal["loopback"]
+    target: Literal["loopback", "aws_lambda"]
+    external: ExternalStage | None = None
     before: Literal["standard"]
     after: Literal["priority"]
 
@@ -92,6 +103,8 @@ class TierRehearsal(Closed):
             or self.before_report == self.after_report
         ):
             raise ValueError("Expected distinct application versions and reports")
+        if (self.target == "aws_lambda") != (self.external is not None):
+            raise ValueError("External observation and staging target must agree")
         return self
 
 
@@ -117,6 +130,12 @@ def verify_regression(source, subject, body, now):
         or not body.build.timestamp <= qa.timestamp <= now
     ):
         raise ValueError("QA binding mismatch")
+    if (
+        qa.routing
+        and qa.routing.external
+        and not 0 <= qa.timestamp - qa.routing.external.observed_at <= 900
+    ):
+        raise ValueError("External staging observation stale or future")
     signed = {
         "purpose": "nexus.regression.v1",
         "context": subject,
@@ -429,8 +448,11 @@ def install_delivery(
         g=identity,
     ):
         payload = body.model_dump()
-        if body.regression and body.regression.routing is None:
-            payload["regression"].pop("routing", None)
+        if body.regression:
+            if body.regression.routing is None:
+                payload["regression"].pop("routing", None)
+            elif body.regression.routing.external is None:
+                payload["regression"]["routing"].pop("external", None)
         for optional in ("deployment_id", "regression"):
             if payload[optional] is None:
                 del payload[optional]
