@@ -34,9 +34,19 @@ def verify(graph, journal, identity, nexus_key, provider):
     link = a["candidate"]["link"]
     evidence = d["context"]
     pins = GitHubSource.model_validate(provider)
-    observation = Inspection.model_validate({k: d[k] for k in Inspection.model_fields})
+    observation = Inspection.model_validate({k: d[k] for k in Inspection.model_fields if k in d})
     if (
         len({pins.builder, pins.observer, nexus_key}) != 3
+        or pins.qa_key == nexus_key
+        or a["execution_allowed"] is not False
+        or a["authority"] != "shadow_only"
+        or a["qa"] != (
+            "passed"
+            if observation.regression and pins.qa_plan_digest == identity["plan_digest"]
+            else "unproven"
+        )
+        or a.get("regression") != d.get("regression")
+        or a.get("provider_status") != d.get("provider_status")
         or not pins.builder
         or not pins.observer
         or a["comparison"] != "matched"
@@ -124,6 +134,11 @@ if __name__ == "__main__":
             raise ValueError("Oversized record")
         return parse(path.read_text())
 
+    if regression := read("graph")["record"]["delivery"].get("regression"):
+        import hashlib
+        raw = (args.folder / "p11-workflo.json").read_bytes()
+        if "sha256:" + hashlib.sha256(raw).hexdigest() != regression["report"]:
+            raise ValueError("Regression report differs from signed digest")
     print(
         encode(
             verify(

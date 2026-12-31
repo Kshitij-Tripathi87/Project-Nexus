@@ -3906,6 +3906,29 @@
                 "type": "null"
               }
             ]
+          },
+          "regression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Regression"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deployment_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Id"
           }
         },
         "additionalProperties": false,
@@ -4221,6 +4244,53 @@
           "policy_id"
         ],
         "title": "Registration"
+      },
+      "Regression": {
+        "properties": {
+          "suite": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Suite"
+          },
+          "report": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Report"
+          },
+          "artifact": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Artifact"
+          },
+          "passed": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Passed"
+          },
+          "timestamp": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Timestamp"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{128}$",
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "suite",
+          "report",
+          "artifact",
+          "passed",
+          "timestamp",
+          "signature"
+        ],
+        "title": "Regression"
       },
       "Rules": {
         "properties": {

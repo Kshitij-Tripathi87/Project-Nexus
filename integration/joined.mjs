@@ -50,7 +50,13 @@ try {
     "desktop tabs clipped",
   );
   assert.ok(page.url().includes(mid));
+  const verification = page.getByRole("region", { name: "Verification status" });
+  await verification.getByText("5 tests passed").waitFor();
+  await verification.getByText("Unconfirmed", { exact: true }).waitFor();
   await shot("overview");
+  await page.setViewportSize({width: 390, height: 844});
+  await shot("mobile-overview");
+  await page.setViewportSize({width: 1480, height: 1000});
   await tab("Investigation");
   await shot("inspection");
   await tab("Delivery");

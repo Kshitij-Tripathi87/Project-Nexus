@@ -37,6 +37,14 @@ RUN = 52728410413
 TMP = Path(sys.argv[1]).resolve()
 
 
+def node_environment():
+    return {
+        key: os.environ[key]
+        for key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "WINDIR", "COMSPEC")
+        if key in os.environ
+    }
+
+
 def public(key):
     return key.public_key().public_bytes_raw().hex()
 
@@ -78,16 +86,34 @@ async def handrail():
     tests = OUT / "handrail/tests"
     script = TMP / "joined.mts"
     script.write_bytes((ROOT / "integration/joined.mts").read_bytes())
-    (TMP / "node_modules").symlink_to(tests / "node_modules", target_is_directory=True)
+    modules = TMP / "node_modules"
+    if os.name == "nt":
+        await asyncio.to_thread(
+            subprocess.run,
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                "New-Item -ItemType Junction -Path $env:JOINED_LINK -Target $env:JOINED_MODULES | Out-Null",
+            ],
+            env={
+                **os.environ,
+                "JOINED_LINK": str(modules),
+                "JOINED_MODULES": str(tests / "node_modules"),
+            },
+            check=True,
+        )
+    else:
+        modules.symlink_to(tests / "node_modules", target_is_directory=True)
     child = await asyncio.create_subprocess_exec(
         "node",
         "--import",
-        str(tests / "node_modules/tsx/dist/loader.mjs"),
+        (tests / "node_modules/tsx/dist/loader.mjs").as_uri(),
         str(script),
         str(tests.parent),
         stdin=-1,
         stdout=-1,
-        env={"PATH": os.environ["PATH"], "HOME": str(TMP)},
+        env={**node_environment(), "HOME": str(TMP), "LOCALAPPDATA": str(TMP)},
     )
     try:
         info = json.loads(await asyncio.wait_for(child.stdout.readline(), 30))
@@ -217,6 +243,54 @@ async def native(wf, image):
     ].split()[1]
 
 
+def stage_regression(target):
+    # Run the pinned Workflo tests against the packaged app in a separate process.
+    import xml.etree.ElementTree as ET
+
+    relative = "apps/control-plane/tests/test_agent_missions.py"
+    suite = subprocess.check_output(
+        ["git", "-C", str(OUT / "workflo"), "show", SHA + ":" + relative]
+    )
+    test = target.parent / "test_agent_missions.py"
+    test.write_bytes(suite)
+    reports = []
+    # Each process gets its own in-memory authentication rate limiter.
+    for case in (
+        "mission_inspects_admitted_run_without_changing_it",
+        "mission_idempotent_replay_and_conflict",
+        "mission_reads_and_cross_workspace_denial",
+        "activity_append_only_invisible_cross_project_and_durable",
+        "twelve_accounts_two_tenants_mission_permissions",
+    ):
+        report = TMP / (case + ".xml")
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "pytest",
+                "-q",
+                "--asyncio-mode=auto",
+                str(test) + "::test_" + case,
+                "--junitxml",
+                str(report),
+            ],
+            cwd=target.parent,
+            timeout=60,
+            check=True,
+        )
+        cases = ET.parse(report).findall(".//testcase")
+        assert len(cases) == 1 and len(cases[0]) == 0
+        reports.append(report.read_text(encoding="utf8"))
+    raw = encode(reports).encode()
+    (OUT / "p11-workflo.json").write_bytes(raw)
+    return {
+        "passed": len(reports),
+        "report": "sha256:" + hashlib.sha256(raw).hexdigest(),
+        "suite": "sha256:" + hashlib.sha256(suite).hexdigest(),
+    }
+
+
 async def main():
     target, image = bundle()
     sys.dont_write_bytecode = True
@@ -229,6 +303,8 @@ async def main():
         JWT_SECRET=secrets.token_hex(48),
         AGENT_EVIDENCE_DIR=str(TMP / "proof"),
     )
+    built_at = int(time.time())
+    regression = stage_regression(target)
     from app.db.database import verify_production_database
     from app.main import app
 
@@ -255,10 +331,12 @@ async def main():
                 info["sources"],
                 target,
                 image,
+                regression,
+                built_at,
             )
 
 
-async def journey(pool, refs, engines, sources, target, image):
+async def journey(pool, refs, engines, sources, target, image, regression, built_at):
     scope = Scope(*(uuid4() for _ in range(4)))
     signer, builder, observer = (Ed25519PrivateKey.generate() for _ in range(3))
     tokens = {
@@ -282,7 +360,10 @@ async def journey(pool, refs, engines, sources, target, image):
     )
     c = Coordinator(pool, scope, uuid4(), engines, policy=policy)
     bid = await c.register(refs)
+    qa_signer = Ed25519PrivateKey.generate()
     github = GitHubSource(
+        qa_key=public(qa_signer),
+        qa_suite=regression["suite"],
         repository=REPO,
         repository_id=1349159182,
         workflow_id=344296312,
@@ -378,7 +459,7 @@ async def journey(pool, refs, engines, sources, target, image):
             fields = {
                 "subject": kind,
                 "digest": value,
-                "timestamp": int(time.time()),
+                "timestamp": built_at if kind == "build" else int(time.time()),
                 "deployment": deployment,
                 "healthy": healthy,
             }
@@ -388,6 +469,19 @@ async def journey(pool, refs, engines, sources, target, image):
             }
 
         payload["build"] = proof_for(builder, "build", image)
+        # The report describes the packaged Workflo service.
+        fields = {**regression, "artifact": image, "timestamp": int(time.time())}
+        statement = {
+            "purpose": "nexus.regression.v1",
+            "context": subject,
+            "mission_version": payload["mission_version"],
+            "result": "all_passed",
+            "evidence": fields,
+        }
+        payload["regression"] = {
+            **fields,
+            "signature": qa_signer.sign(encode(statement).encode()).hex(),
+        }
         health = (await engines[0].get("/v1/health")).raise_for_status().json()
         assert health == {"status": "ok", "service": "control-plane"}
         observed = measure(target)
@@ -452,6 +546,8 @@ async def journey(pool, refs, engines, sources, target, image):
                 continue
             raise AssertionError("Untrusted provider accepted")
         assert checked["source"] == SHA
+        assert a["regression"]["report"] == regression["report"]
+        assert a["provider_verification"] == "unproven"
         (OUT / "p10-graph.json").write_text(encode(graph))
         end = verify_records(packet, signer.public_key(), a["identity"])
         assert end["record_set"]["counts"]["agree"] == 5
@@ -474,7 +570,7 @@ async def browse(url, tokens, mid):
         "node",
         "integration/joined.mjs",
         stdin=-1,
-        env={"PATH": os.environ["PATH"], "CHROME_PATH": os.environ["CHROME_PATH"]},
+        env={**node_environment(), "CHROME_PATH": os.environ["CHROME_PATH"]},
     )
     try:
         await asyncio.wait_for(

@@ -661,7 +661,7 @@ def build_api(
     async def detail(req: Request, mid: UUID, g: Grant = identity):
         async with coordinator(g.actor).transaction(snapshot=True) as db:
             try:
-                mission = await coordinator(g.actor, db).detail(mid)
+                mission = await coordinator(g.actor, db).detail(mid, snapshot=True)
             except Conflict:
                 raise Problem(404, "MISSION_NOT_FOUND") from None
             data = project(mission)

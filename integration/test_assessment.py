@@ -113,3 +113,88 @@ def test_expiry_without_mission_change(monkeypatch):
     assert (
         fresh["comparison"] == "matched" and stale["comparison"] == "stale_observation"
     )
+
+
+def test_independent_report_and_deployment_identity():
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from nexus.canonical import encode
+    from nexus.delivery import (
+        GitHubSource,
+        Inspection,
+        deployment_status,
+        verify_regression,
+    )
+
+    key = Ed25519PrivateKey.generate()
+    issuer = key.public_key().public_bytes_raw().hex()
+    suite = "sha256:" + "c" * 64
+    pins = GitHubSource(
+        repository="org/service",
+        repository_id=1,
+        workflow_id=2,
+        qa_key=issuer,
+        qa_suite=suite,
+        deployment_environment="staging",
+        deployment_app_id=3,
+    )
+    with pytest.raises(ValueError):
+        GitHubSource.model_validate({**pins.model_dump(), "observer": issuer})
+    sha = "a" * 40
+    artifact = "sha256:" + "b" * 64
+    context = {"source_sha": sha, "attempt": 1, "binding": str(uuid4())}
+    record = {
+        "suite": suite,
+        "report": "sha256:" + "a" * 64,
+        "artifact": artifact,
+        "passed": 2,
+        "timestamp": 100,
+    }
+    message = {
+        "purpose": "nexus.regression.v1",
+        "context": context,
+        "mission_version": 4,
+        "result": "all_passed",
+        "evidence": record,
+    }
+    signed = key.sign(encode(message).encode()).hex()
+    common = {"timestamp": 100, "digest": artifact, "signature": "0" * 128}
+    body = Inspection(
+        source_sha=sha,
+        run_id=4,
+        mission_version=4,
+        deployment_id=7,
+        build=dict(common, subject="build"),
+        runtime=dict(common, subject="runtime", deployment="7", healthy=True),
+        regression=dict(record, signature=signed),
+    )
+    verify_regression(pins, context, body, 100)
+    for changed in (dict(context, attempt=2), dict(context, binding=str(uuid4()))):
+        with pytest.raises(InvalidSignature):
+            verify_regression(pins, changed, body, 100)
+    with pytest.raises(ValueError):
+        verify_regression(pins, context, body, 99)
+    deployment = {
+        "id": 7,
+        "sha": sha,
+        "environment": "staging",
+        "performed_via_github_app": {"id": 3},
+    }
+    status = {
+        "id": 8,
+        "state": "success",
+        "environment": "staging",
+        "performed_via_github_app": {"id": 3},
+        "deployment_url": "https://api.github.com/repos/org/service/deployments/7",
+        "created_at": "1970-01-01T00:01:39Z",
+    }
+    assert deployment_status(pins, body, deployment, status, 100)["status_id"] == 8
+    for change in (
+        {"state": "inactive"},
+        {"environment": "other"},
+        {"performed_via_github_app": {"id": 5}},
+        {"created_at": "1970-01-01T00:01:41Z"},
+    ):
+        with pytest.raises(ValueError):
+            deployment_status(pins, body, deployment, {**status, **change}, 100)

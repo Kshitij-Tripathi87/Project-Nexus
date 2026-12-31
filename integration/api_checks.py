@@ -157,6 +157,12 @@ async def exercise_api(binding, engines, *, expired_preview=False, set_revision=
             ).status_code == 409
             mid = m["mission_id"]
             assert "idempotency_conflict" in (await c.detail(UUID(mid)))["attention"]
+            # Commit an update after the snapshot starts, before mission detail reads it.
+            async with c.transaction(snapshot=True) as snapshot:
+                async with c.transaction() as writer:
+                    await writer.execute("UPDATE nexus.missions SET state=state WHERE id=$1", UUID(mid))
+                reader = Coordinator(pool, scope, c.actor, engines, db=snapshot)
+                assert (await reader.detail(UUID(mid), snapshot=True))["version"] == m["version"]
             async with c.transaction() as db:
                 try:
                     async with db.transaction():

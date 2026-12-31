@@ -92,3 +92,8 @@ Baseline 2d02f358112b370f9d58f1e13c816f96fed813aa5208aee24c4e2b5481d86f48. Prese
 ## P10 · 31 December 2026 · Local staging
 
 Preserve P9 at 27081fd, migration 018, source-bound inspection readback, role separation and signed record history. [P10 qualification](../integration/P10-qualification.md) records the native authenticated local run, live GitHub check, matched source package and five feedback decisions with zero target changes. Independent QA, managed identity with native engines, external deployment verification, key custody, independent review and Gate B remain open. Production NO-GO. Shadow only.
+
+
+## P11 | 31 December 2026
+
+[Staging evidence](../integration/P11-qualification.md) covers five Workflo regressions, concurrent reads and the native shadow journey with zero target changes. Defect-specific QA, independent key custody, live deployment proof and independent review remain blocked. Production and customer writes remain closed.
