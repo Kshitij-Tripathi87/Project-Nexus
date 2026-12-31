@@ -171,14 +171,15 @@ if __name__ == "__main__":
             ):
                 if proof[key] != expected:
                     raise ValueError("Unexpected application or test revision")
+            from nexus.tier_reports import check
+
             for label in ("before", "after"):
                 path = args.folder / f"{prefix}-{label}.xml"
-                if (
-                    path.stat().st_size > 4_194_304
-                    or hashlib.sha256(path.read_bytes()).hexdigest()
-                    != proof[label + "_report"]
-                ):
+                with path.open("rb") as stream:
+                    xml = stream.read(1_100_001)
+                if hashlib.sha256(xml).hexdigest() != proof[label + "_report"]:
                     raise ValueError("Staging JUnit differs from signed digest")
+                check(xml, original=label == "before")
         if current:
             cases = parse(raw.decode())
             facts = read("graph")["record"]["assessment"]

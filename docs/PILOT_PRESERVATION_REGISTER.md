@@ -92,3 +92,7 @@ P15 base f5bce2e. KMS-signed synthetic shadow review, scheduled heartbeat and si
 ## P17 · Shadow review continuity
 
 Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isolated change, independent QA, supervised staging endurance and customer qualification remain open. No business authority.
+
+## P18 · Preservation
+
+Rechecked the archived P17 mission at baseline 6f476a6 with stricter JUnit validation. Five historical shadow agreements remain intact. [Results and limits](../integration/p18/README.md).
