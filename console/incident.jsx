@@ -307,10 +307,16 @@ export default function Incident({
     [error, fail] = useState(""),
     [clock, tick] = useState(Date.now);
   const retry = useRef({});
+  const guard = a.stage_guard;
+  const guardState =
+    guard?.state === "matched" && clock >= guard.expires * 1000
+      ? "expired"
+      : guard?.state;
+  const held = guard && guardState !== "matched";
   const set = a.record_set && {
       ...a.record_set,
       items: a.record_set.items.map((x) =>
-        clock >= Date.parse(x.preview.change.expires_at)
+        held || clock >= Date.parse(x.preview.change.expires_at)
           ? { ...x, status: "stale" }
           : x,
       ),
@@ -599,12 +605,45 @@ export default function Incident({
           ))}
         </div>
       )}
+      {guard && (
+        <section className="panel" aria-label="Staging observer" role="region">
+          <div className="ix-head">
+            <strong>
+              {held
+                ? "Review paused · " + words(guardState)
+                : "Staging observer · signature verified"}
+            </strong>
+            {view !== "delivery" && (
+              <button onClick={() => choose("delivery")}>
+                Inspect delivery
+              </button>
+            )}
+          </div>
+          <p role="status">
+            {held
+              ? {
+                  drift:
+                    "Runtime or configuration changed. Investigate the deployment and obtain fresh previews.",
+                  expired:
+                    "Observation expired. Recheck the published version before resuming review.",
+                  unavailable:
+                    "Check the observer service and its pinned public key. Reload after recovery.",
+                  invalid:
+                    "Signature or mission binding failed. Verify the observer identity and deployment evidence.",
+                  unlinked:
+                    "Refresh delivery evidence and review the candidate revision.",
+                }[guardState]
+              : "Shadow feedback only · Observation expires " +
+                date(guard.expires * 1000)}
+          </p>
+        </section>
+      )}
       {["overview", "investigation", "delivery", "evidence"].includes(view) && (
         <TierProof
           key={view}
           proof={a.regression?.routing}
           expanded={view === "investigation"}
-          expired={deliveryExpired}
+          expired={deliveryExpired || held}
         />
       )}
       {["overview", "delivery", "investigation"].includes(view) && (
@@ -924,7 +963,7 @@ export default function Incident({
               <div className="ix-note">
                 <TriangleAlert />
                 Review blocked.
-                {engineer && (
+                {engineer && !held && (
                   <button disabled={disabled} onClick={() => submit("refresh")}>
                     Refresh record {letter(slot)}
                   </button>

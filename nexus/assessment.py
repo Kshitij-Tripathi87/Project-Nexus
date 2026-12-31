@@ -340,6 +340,24 @@ def project(cfg, r):
     if not provider:
         facts["blockers"].append("deployment_provider_unproven")
     facts["source_count"] = len(getattr(cfg, "review_sources", [])) if compatible else 0
+    route = (d.get("regression") or {}).get("routing") or {}
+    if route.get("external"):
+        from nexus.stage_guard import assess
+
+        stage = (
+            assess(cfg, facts, now.timestamp()) if current else {"state": "unlinked"}
+        )
+        facts["stage_guard"] = stage
+        if stage.get("expires"):
+            deadline = datetime.fromtimestamp(stage["expires"], UTC).isoformat()
+            if not facts["earliest_expiry"] or datetime.fromisoformat(
+                deadline
+            ) < datetime.fromisoformat(facts["earliest_expiry"]):
+                facts["earliest_expiry"] = deadline
+        if stage["state"] != "matched":
+            facts["feedback_current"] = False
+            if facts["preview"] == "current":
+                facts["preview"] = "stale"
     records = summarize(cfg, facts, r.get("items"), now)
     if records:
         facts["record_set"] = records
@@ -375,6 +393,15 @@ def project(cfg, r):
             facts.update(next_action="inspect_qa_gap", required_role="engineer")
     if facts["qa"] == "passed" and facts["next_action"] == "inspect_qa_gap":
         facts["next_action"] = "review_evidence" if provider else "refresh_delivery"
+    if facts.get("stage_guard", {}).get("state") not in (None, "matched", "unlinked"):
+        facts["blockers"].append("staging_observation_required")
+        if not {
+            "cancelled",
+            "needs_human",
+            "open_incident",
+            "plan_expired",
+        }.intersection(facts["blockers"]):
+            facts.update(next_action="refresh_delivery", required_role="engineer")
     return {**facts, "facts_digest": digest(facts), "evaluated_at": now.isoformat()}
 
 

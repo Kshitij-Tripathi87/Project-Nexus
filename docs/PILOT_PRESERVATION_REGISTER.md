@@ -80,3 +80,7 @@ Preserve P12 at 36bd413 and both pinned app commits in [P13 qualification](../in
 ## P14 · 31 December 2026
 
 Preserve P13 and both app commits. [P14 qualification](../integration/P14-qualification.md) adds a private immutable AWS staging version with independently fetched package and invocation evidence. Same-account observation does not establish independently administered trust. Workflo service deployment, enterprise identity, external review, independently managed signing and Firecracker/KVM Gate B remain open. Shadow only. Production NO-GO.
+
+## P15 · Staging observation guard
+
+P14 base 5e360d5. Separate signed staging receipts gate AWS shadow reviews. Preserve prior journals. Production NO-GO pending independent identity custody, durable rollback protection, supervised observer qualification, external review and Gate B. See integration/P15-qualification.md.

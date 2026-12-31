@@ -398,6 +398,10 @@ def build_api(
 
     async def record_review(tx, db, g, mid, version, body):
         await db.fetchval("SELECT id FROM nexus.missions WHERE id=$1 FOR UPDATE", mid)
+        from nexus.assessment import load as review_facts
+        assessment = await review_facts(db, config, mid, Problem)
+        if assessment.get("stage_guard", {}).get("state","matched") != "matched":
+            raise Problem(409, "FRESH_STAGE_REQUIRED")
         m = await tx.detail(mid)
         if any(
             e["actor"] == g.actor
@@ -425,6 +429,9 @@ def build_api(
             }
         )
         fresh = (await observe(refs, *engines)).handrail
+        latest = await review_facts(db, config, mid, Problem)
+        if latest.get("stage_guard") != assessment.get("stage_guard"):
+            raise Problem(409, "FRESH_STAGE_REQUIRED")
         if (
             fresh.model_dump(mode="json") != p
             or fresh.status != "PROPOSED"
