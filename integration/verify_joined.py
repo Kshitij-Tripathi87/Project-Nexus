@@ -131,6 +131,9 @@ def verify(graph, journal, identity, nexus_key, provider):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument(
+        "--observer-key", type=Path, help="Independently pinned staging public key"
+    )
     args = parser.parse_args()
 
     prefix = next(
@@ -214,4 +217,27 @@ if __name__ == "__main__":
         if proof["external"] != verify_external(args.folder):
             raise ValueError("External deployment evidence differs from signed report")
         verified["external_staging"] = proof["external"]
+    snapshot = read("journal")["record"]["assessment"]
+    if "stage_guard" in snapshot or args.observer_key:
+        from nexus.stage_guard import subject, validate
+
+        if not args.observer_key:
+            raise ValueError("Supply --observer-key for signed staging evidence")
+        pins = read("delivery")["provider"]
+        receipt = snapshot["stage_guard"]["receipt"]
+        guard = validate(
+            receipt,
+            args.observer_key.read_text().strip(),
+            subject(snapshot),
+            datetime.fromisoformat(snapshot["evaluated_at"]).timestamp(),
+            [
+                pins["builder"],
+                pins["observer"],
+                pins["qa_key"],
+                (args.folder / f"{prefix}-public.hex").read_text().strip(),
+            ],
+        )
+        if guard["state"] != "matched" or guard != snapshot["stage_guard"]:
+            raise ValueError("Invalid historical staging observation")
+        verified["stage_guard"] = "matched_at_review"
     print(encode(verified))

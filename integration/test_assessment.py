@@ -276,3 +276,53 @@ def test_external_stage_cannot_be_claimed_with_missing_or_unbounded_evidence():
         TierRehearsal.model_validate(
             {**route, "target": "loopback", "external": proof.model_dump()}
         )
+
+
+def test_staging_receipt_scope_revocation_and_expiry(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from integration.stage_watch import publish
+    from nexus.stage_guard import assess, subject
+
+    key = Ed25519PrivateKey.generate()
+    pin = tmp_path / "observer.pub"
+    monkeypatch.setenv("NEXUS_STAGE_PIN", str(pin))
+    monkeypatch.setenv("NEXUS_STAGE_FEED", str(tmp_path))
+    cfg = SimpleNamespace(
+        github=SimpleNamespace(qa_key=None, builder=None, observer=None),
+        dispatch_public_hex=None,
+    )
+    facts = {
+        "identity": {"tenant": "a", "mission": "one"},
+        "delivery_digest": "x",
+        "inspection_digest": "y",
+        "regression": {"report": "z"},
+    }
+    assert assess(cfg, facts, 100)["state"] == "unavailable"
+    pin.write_text(key.public_key().public_bytes_raw().hex())
+    publish(tmp_path, key, facts, "matched", 100, "a" * 32, "f" * 64)
+
+    def path(a):
+        return tmp_path / (subject(a).split(":")[1] + ".json")
+
+    old = assess(cfg, facts, 100)
+    assert old["state"] == "matched"
+    for t in [99, 280, 400]:
+        assert assess(cfg, facts, t)["state"] == "expired"
+    for field in facts:
+        other = {**facts, field: "substitution"}
+        path(other).write_bytes(path(facts).read_bytes())
+        assert assess(cfg, other, 120)["state"] == "invalid"
+    cfg.github.qa_key = pin.read_text()
+    assert assess(cfg, facts, 120)["state"] == "invalid"
+    cfg.github.qa_key = None
+    publish(tmp_path, key, facts, "drift", 121, "b" * 32)
+    assert assess(cfg, facts, 122)["state"] == "drift"
+    publish(tmp_path, key, facts, "matched", 123, "c" * 32, "f" * 64)
+    assert assess(cfg, facts, 124)["binding"] != old["binding"]
+    pin.write_text(Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex())
+    assert assess(cfg, facts, 125)["state"] == "invalid"
+    pin.unlink()
+    assert assess(cfg, facts, 125)["state"] == "unavailable"

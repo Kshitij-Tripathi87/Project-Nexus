@@ -583,6 +583,36 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             )
         a = await request(root + "/assessment")
         assert a["relationship"] == "reviewed"
+        from integration.stage_watch import compare, publish
+
+        # Disposable rehearsal key only. Never install it into a customer environment.
+        assert a["stage_guard"]["state"] == "unavailable"
+        await request(
+            root + "/records",
+            {"action": "attach", "facts_digest": a["facts_digest"]},
+            expected=409,
+        )
+        stage_key = Ed25519PrivateKey.generate()
+        pin = TMP / "observer.pub"
+        pin.write_text(public(stage_key))
+        os.environ.update(NEXUS_STAGE_PIN=str(pin), NEXUS_STAGE_FEED=str(TMP))
+        arn = json.loads((OUT / "p14-external.json").read_text())["config"][
+            "FunctionArn"
+        ]
+        capture = compare(OUT, a, arn, int(time.time()))
+        generation = secrets.token_hex(16)
+        publish(
+            TMP,
+            stage_key,
+            a,
+            "matched",
+            capture["observed_at"],
+            generation,
+            capture["report_digest"],
+        )
+        a = await request(root + "/assessment")
+        assert a["stage_guard"]["state"] == "matched", a["stage_guard"]
+        (OUT / "p15-observer.pub").write_text(public(stage_key))
         await request(
             root + "/records", {"action": "attach", "facts_digest": a["facts_digest"]}
         )
@@ -624,6 +654,15 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             end["inspection_digest"] == a["inspection_digest"]
             and end["comparison"] == "matched"
         )
+        publish(TMP, stage_key, a, "drift", int(time.time()), secrets.token_hex(16))
+        drift = await request(root + "/assessment")
+        assert drift["record_set"]["counts"]["stale"] == 5
+        await request(
+            root + "/records",
+            {"action": "refresh", "slot": 1, "facts_digest": drift["facts_digest"]},
+            expected=409,
+        )
+        print("P15 injected signed drift blocked all five slots", flush=True)
         (OUT / "p14-journal.json").write_text(encode(packet))
         (OUT / "p14-public.hex").write_text(public(signer))
         (OUT / "p14-context.json").write_text(encode(a["identity"]))
