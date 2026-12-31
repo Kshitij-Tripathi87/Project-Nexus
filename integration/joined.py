@@ -583,36 +583,36 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             )
         a = await request(root + "/assessment")
         assert a["relationship"] == "reviewed"
-        from integration.stage_watch import compare, publish
 
-        # Disposable rehearsal key only. Never install it into a customer environment.
+        # No observer pin is configured at startup. Reject feedback until verified.
         assert a["stage_guard"]["state"] == "unavailable"
         await request(
             root + "/records",
             {"action": "attach", "facts_digest": a["facts_digest"]},
             expected=409,
         )
-        stage_key = Ed25519PrivateKey.generate()
-        pin = TMP / "observer.pub"
-        pin.write_text(public(stage_key))
-        os.environ.update(NEXUS_STAGE_PIN=str(pin), NEXUS_STAGE_FEED=str(TMP))
-        arn = json.loads((OUT / "p14-external.json").read_text())["config"][
-            "FunctionArn"
-        ]
-        capture = compare(OUT, a, arn, int(time.time()))
-        generation = secrets.token_hex(16)
-        publish(
-            TMP,
-            stage_key,
-            a,
-            "matched",
-            capture["observed_at"],
-            generation,
-            capture["report_digest"],
+        from nexus.stage_guard import subject
+        from nexus.stage_sequence import initialize
+
+        mailbox = Path(os.environ["NEXUS_KMS_REHEARSAL"])
+        pin = mailbox / "trust.json"
+        initialize(TMP / "sequences.db")
+        os.environ.update(
+            NEXUS_STAGE_PIN=str(pin),
+            NEXUS_STAGE_FEED=str(mailbox),
+            NEXUS_STAGE_LEDGER=str(TMP / "sequences.db"),
         )
+        scope = subject(a)
+        receipt = mailbox / (scope.split(":")[1] + ".json")
+        (mailbox / "challenge").write_text(scope)
+        for _ in range(180):
+            if receipt.exists():
+                break
+            await asyncio.sleep(1)
+        assert receipt.exists(), "KMS observer timed out"
         a = await request(root + "/assessment")
         assert a["stage_guard"]["state"] == "matched", a["stage_guard"]
-        (OUT / "p15-observer.pub").write_text(public(stage_key))
+        (OUT / "p16-trust.json").write_bytes(pin.read_bytes())
         await request(
             root + "/records", {"action": "attach", "facts_digest": a["facts_digest"]}
         )
@@ -654,15 +654,16 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             end["inspection_digest"] == a["inspection_digest"]
             and end["comparison"] == "matched"
         )
-        publish(TMP, stage_key, a, "drift", int(time.time()), secrets.token_hex(16))
-        drift = await request(root + "/assessment")
-        assert drift["record_set"]["counts"]["stale"] == 5
+        # Remove the verification pin and confirm loss of trust blocks existing records.
+        os.environ.pop("NEXUS_STAGE_PIN")
+        blocked = await request(root + "/assessment")
+        assert blocked["record_set"]["counts"]["stale"] == 5
         await request(
             root + "/records",
-            {"action": "refresh", "slot": 1, "facts_digest": drift["facts_digest"]},
+            {"action": "refresh", "slot": 1, "facts_digest": blocked["facts_digest"]},
             expected=409,
         )
-        print("P15 injected signed drift blocked all five slots", flush=True)
+        print("P16 revoked local observer pin blocked five records", flush=True)
         (OUT / "p14-journal.json").write_text(encode(packet))
         (OUT / "p14-public.hex").write_text(public(signer))
         (OUT / "p14-context.json").write_text(encode(a["identity"]))

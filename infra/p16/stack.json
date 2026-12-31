@@ -1,0 +1,212 @@
+{
+  "Resources": {
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "nexus-p16-observer",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        }
+      }
+    },
+    "Key": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "Description": "Nexus P16 synthetic observer only",
+        "KeySpec": "ECC_NIST_P256",
+        "KeyUsage": "SIGN_VERIFY",
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "Administration",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Sid": "OnlyObserverMaySign",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "kms:Sign",
+              "Resource": "*",
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "Role",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Ledger": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "nexus-p16-observer",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "scope",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "scope",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "Policy": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": "nexus-p16-observer",
+        "Roles": [
+          {
+            "Ref": "Role"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "kms:Sign"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Key",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "lambda:InvokeFunction",
+                "lambda:GetFunctionConfiguration"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:nexus-p14-staging-8052cc2b:1"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:PutItem"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Ledger",
+                  "Arn"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Observer": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "nexus-p16-observer",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Timeout": 45,
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "Role",
+            "Arn"
+          ]
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Private Lambda. Only observes the pinned synthetic function.\"\"\"\n\nimport base64\nimport hashlib\nimport json\nimport os\nimport re\nimport time\nimport uuid\nimport boto3\nfrom botocore.exceptions import ClientError\n\nPACKAGE = \"8052cc2b9bbe6342ecbb30e7efd1f1ee3739cf9384b545b53df9125a32924989\"\nSOURCE = \"sha256:791c2cecaa97853bbb19d5b7ba9d577598abbfccf0b571b946e1b06d343d810f\"\nCASES = [\n    (\"pro\", \"active\", \"priority\"),\n    (\"enterprise\", \"active\", \"priority\"),\n    (\"free\", \"active\", \"standard\"),\n    (\"pro\", \"trial\", \"standard\"),\n    (\"pro\", \"cancelled\", \"standard\"),\n    (\"enterprise\", \"trial\", \"standard\"),\n    (\"enterprise\", \"cancelled\", \"standard\"),\n    (\"unknown\", \"active\", None),\n]\n\n\ndef encode(obj):\n    return json.dumps(obj, sort_keys=True, separators=(\",\", \":\")).encode()\n\n\ndef observe():\n    client = boto3.client(\"lambda\")\n    arn = os.environ[\"TARGET\"]\n    c = client.get_function_configuration(FunctionName=arn)\n    if (\n        c[\"FunctionArn\"] != arn\n        or c[\"State\"] != \"Active\"\n        or c[\"Version\"] != \"1\"\n        or base64.b64decode(c[\"CodeSha256\"]).hex() != PACKAGE\n        or c[\"Handler\"] != \"lambda_entry.handler\"\n        or c[\"Runtime\"] != \"python3.12\"\n        or c.get(\"Layers\")\n        or c.get(\"VpcConfig\")\n        or c.get(\"Environment\", {}).get(\"Variables\")\n    ):\n        return \"drift\", None\n    results = []\n    cases = [\n        (\n            {\"op\": \"health\"},\n            {\n                \"service\": \"support-tier\",\n                \"status\": \"ok\",\n                \"digest\": SOURCE,\n                \"version\": \"1\",\n            },\n        )\n    ]\n    for plan, state, tier in CASES:\n        response = (\n            {\"support_tier\": tier, \"digest\": SOURCE, \"version\": \"1\"}\n            if tier\n            else {\"error\": \"invalid_subscription\"}\n        )\n        cases.append(({\"plan\": plan, \"state\": state}, response))\n    for event, expected in cases:\n        r = client.invoke(FunctionName=arn, Payload=encode(event))\n        actual = json.loads(r[\"Payload\"].read(4096))\n        if (\n            r.get(\"FunctionError\")\n            or r[\"StatusCode\"] != 200\n            or r.get(\"ExecutedVersion\") != \"1\"\n            or actual != expected\n        ):\n            return \"drift\", None\n        results.append([event, actual, r[\"ResponseMetadata\"][\"RequestId\"]])\n    return \"matched\", hashlib.sha256(encode(results)).hexdigest()\n\n\ndef handler(event, context):\n    scope = event.get(\"subject\", \"heartbeat\")\n    if scope != \"heartbeat\" and not re.fullmatch(\"sha256:[a-f0-9]{64}\", scope):\n        raise ValueError(\"Invalid subject\")\n    db = boto3.client(\"dynamodb\")\n    table = os.environ[\"TABLE\"]\n    key = {\"scope\": {\"S\": \"stage\"}}\n    old = db.get_item(TableName=table, Key=key, ConsistentRead=True).get(\"Item\", {})\n    seq = int(old.get(\"seq\", {\"N\": \"0\"})[\"N\"])\n    now = int(time.time())\n    try:\n        state, report = observe()\n    except Exception:\n        state, report = \"unavailable\", None\n    gen = old.get(\"generation\", {}).get(\"S\")\n    if (\n        not gen\n        or state != \"matched\"\n        or old[\"state\"][\"S\"] != \"matched\"\n        or now - int(old[\"stamp\"][\"N\"]) >= 180\n    ):\n        gen = uuid.uuid4().hex\n    body = dict(\n        subject=scope,\n        purpose=\"nexus.stage.kms.v1\",\n        observed=now,\n        generation=gen,\n        result=state,\n        report=report,\n        sequence=seq + 1,\n        package=PACKAGE,\n        target=os.environ[\"TARGET\"],\n        key=os.environ[\"KEY\"],\n    )\n    sig = boto3.client(\"kms\").sign(\n        KeyId=body[\"key\"],\n        SigningAlgorithm=\"ECDSA_SHA_256\",\n        MessageType=\"RAW\",\n        Message=encode(body),\n    )\n    receipt = {**body, \"signature\": sig[\"Signature\"].hex()}\n    item = {\n        **key,\n        \"seq\": {\"N\": str(seq + 1)},\n        \"generation\": {\"S\": gen},\n        \"stamp\": {\"N\": str(now)},\n        \"state\": {\"S\": state},\n        \"receipt\": {\"S\": encode(receipt).decode()},\n    }\n    try:\n        db.put_item(\n            TableName=table,\n            Item=item,\n            ConditionExpression=\"attribute_not_exists(#seq) OR #seq=:old\",\n            ExpressionAttributeNames={\"#seq\": \"seq\"},\n            ExpressionAttributeValues={\":old\": {\"N\": str(seq)}},\n        )\n    except ClientError:\n        raise\n    return receipt\n"
+        },
+        "Environment": {
+          "Variables": {
+            "TARGET": {
+              "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:nexus-p14-staging-8052cc2b:1"
+            },
+            "KEY": {
+              "Fn::GetAtt": [
+                "Key",
+                "Arn"
+              ]
+            },
+            "TABLE": {
+              "Ref": "Ledger"
+            }
+          }
+        }
+      },
+      "DependsOn": "Policy"
+    },
+    "AllowSchedule": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Version"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:aws:events:ap-south-1:${AWS::AccountId}:rule/nexus-p16-observer"
+        }
+      }
+    },
+    "Schedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "nexus-p16-observer",
+        "ScheduleExpression": "rate(2 minutes)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Id": "Observer",
+            "Arn": {
+              "Ref": "Version"
+            },
+            "Input": "{}",
+            "RetryPolicy": {
+              "MaximumRetryAttempts": 1,
+              "MaximumEventAgeInSeconds": 60
+            }
+          }
+        ]
+      },
+      "DependsOn": "AllowSchedule"
+    },
+    "Version": {
+      "Type": "AWS::Lambda::Version",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Observer"
+        }
+      }
+    }
+  }
+}

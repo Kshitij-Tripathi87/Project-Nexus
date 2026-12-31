@@ -194,7 +194,7 @@ def run():
                     env=env,
                 )
             if sys.argv[1:] == ["--joined"]:
-                for name in ("CHROME_PATH","NEXUS_GITHUB_PROXY","SSL_CERT_FILE","NEXUS_EXTERNAL_STAGE_EVIDENCE"):
+                for name in ("CHROME_PATH","NEXUS_GITHUB_PROXY","SSL_CERT_FILE","NEXUS_EXTERNAL_STAGE_EVIDENCE","NEXUS_KMS_REHEARSAL"):
                     if name in os.environ:
                         env[name] = os.environ[name]
                 subprocess.run([sys.executable, "-m", "integration.joined", tmp], cwd=ROOT, env=env, check=True)

@@ -326,3 +326,24 @@ def test_staging_receipt_scope_revocation_and_expiry(tmp_path, monkeypatch):
     assert assess(cfg, facts, 125)["state"] == "invalid"
     pin.unlink()
     assert assess(cfg, facts, 125)["state"] == "unavailable"
+
+
+def test_durable_high_water_mark(tmp_path):
+    import pytest
+
+    from nexus.stage_sequence import accept, initialize
+
+    path = tmp_path / "state"
+    initialize(path)
+    receipt = {"subject": "incident", "sequence": 3, "result": "matched"}
+    accept(path, receipt)
+    accept(path, receipt)
+    for bad in [{**receipt, "sequence": 2}, {**receipt, "result": "drift"}]:
+        with pytest.raises(ValueError):
+            accept(path, bad)
+    accept(path, {**receipt, "subject": "other", "sequence": 1})
+    with pytest.raises(FileExistsError):
+        initialize(path)
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        accept(path, receipt)
