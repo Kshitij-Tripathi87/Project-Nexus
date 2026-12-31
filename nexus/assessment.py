@@ -325,6 +325,7 @@ def project(cfg, r):
         facts["qa_issuer"] = cfg.github.qa_key
     if (
         regression
+        and not regression.get("routing")
         and cfg.github.qa_plan_digest == r["digest"]
         and wf.get("status") == "completed"
         and wf.get("source_commit") == d["source_sha"]

@@ -4247,6 +4247,16 @@
       },
       "Regression": {
         "properties": {
+          "routing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierRehearsal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "suite": {
             "type": "string",
             "pattern": "^sha256:[0-9a-f]{64}$",
@@ -4349,6 +4359,88 @@
           "preview_digest"
         ],
         "title": "ShadowReview"
+      },
+      "TierRehearsal": {
+        "properties": {
+          "base_commit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Base Commit"
+          },
+          "fixed_commit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fixed Commit"
+          },
+          "before_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Before Digest"
+          },
+          "staged_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Staged Digest"
+          },
+          "test_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Test Digest"
+          },
+          "before_report": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Before Report"
+          },
+          "after_report": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "After Report"
+          },
+          "failed_case": {
+            "type": "string",
+            "const": "test_active_pro",
+            "title": "Failed Case"
+          },
+          "passed": {
+            "type": "integer",
+            "const": 8,
+            "title": "Passed"
+          },
+          "target": {
+            "type": "string",
+            "const": "loopback",
+            "title": "Target"
+          },
+          "before": {
+            "type": "string",
+            "const": "standard",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "const": "priority",
+            "title": "After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_commit",
+          "fixed_commit",
+          "before_digest",
+          "staged_digest",
+          "test_digest",
+          "before_report",
+          "after_report",
+          "failed_case",
+          "passed",
+          "target",
+          "before",
+          "after"
+        ],
+        "title": "TierRehearsal",
+        "description": "Supplemental staging observation, never an independent QA or release gate."
       },
       "TraceOpinion": {
         "properties": {

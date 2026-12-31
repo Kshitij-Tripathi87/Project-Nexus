@@ -28,7 +28,7 @@ try {
       name,
     );
     await page.screenshot({
-      path: ".engines/p12-" + name + ".png",
+      path: ".engines/p13-" + name + ".png",
       fullPage: true,
       animations: "disabled",
     });
@@ -55,6 +55,16 @@ try {
   });
   await verification.getByText("6 tests passed").waitFor();
   await verification.getByText("Unconfirmed", { exact: true }).waitFor();
+  const proof = page.getByRole("region", { name: "Support-tier regression" });
+  await proof.getByText("8 of 8 passed").waitFor();
+  await proof.getByText("1 failed · 7 passed").waitFor();
+  await proof.getByText("Package matched").waitFor();
+  assert.equal(
+    await proof
+      .locator(".tier-heading")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
   await shot("overview");
   await verification.getByText("Deployment provider").click();
   await verification.getByRole("status").waitFor();
@@ -64,19 +74,20 @@ try {
   await shot("mobile-overview");
   await page.setViewportSize({ width: 1480, height: 1000 });
   await tab("Investigation");
+  await proof.getByText("test_active_pro").waitFor();
   await shot("inspection");
   await tab("Delivery");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   assert.ok(
     await page
-      .locator(".nx-identifier button")
+      .locator(".nx-identifier button:visible")
       .first()
       .evaluate((el) => el.offsetWidth <= 32),
   );
-  await page.locator(".nx-identifier button").first().click();
+  await page.locator(".nx-identifier button:visible").first().click();
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
-    await page.locator(".nx-identifier span").first().textContent(),
+    await page.locator(".nx-identifier span:visible").first().textContent(),
   );
   await page
     .locator(".nx-identifier button svg.lucide-check")

@@ -45,7 +45,9 @@ def verify(graph, journal, identity, nexus_key, provider):
         or a["qa"]
         != (
             "passed"
-            if observation.regression and pins.qa_plan_digest == identity["plan_digest"]
+            if observation.regression
+            and not observation.regression.routing
+            and pins.qa_plan_digest == identity["plan_digest"]
             else "unproven"
         )
         or a.get("regression") != d.get("regression")
@@ -131,8 +133,8 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
 
-    current = (args.folder / "p12-graph.json").is_file()
-    prefix = "p12" if current else "p10"
+    prefix = next(p for p in ("p13", "p12", "p10") if any(args.folder.glob(f"{p}-*")))
+    current = prefix != "p10"
 
     def read(name):
         path = args.folder / f"{prefix}-{name}.json"
@@ -143,12 +145,35 @@ if __name__ == "__main__":
     if regression := read("graph")["record"]["delivery"].get("regression"):
         import hashlib
 
-        report = args.folder / ("p12-workflo.json" if current else "p11-workflo.json")
+        report = args.folder / (
+            f"{prefix}-workflo.json" if current else "p11-workflo.json"
+        )
         if report.stat().st_size > 16_777_216:
             raise ValueError("Oversized report")
         raw = report.read_bytes()
         if "sha256:" + hashlib.sha256(raw).hexdigest() != regression["report"]:
             raise ValueError("Regression report differs from signed digest")
+        if prefix == "p13":
+            from integration.tier_stage import BASE, FIX, GREEN, RED, SUITE
+
+            proof = regression["routing"]
+            for key, expected in (
+                ("base_commit", RED),
+                ("fixed_commit", GREEN),
+                ("test_digest", SUITE),
+                ("before_digest", BASE),
+                ("staged_digest", FIX),
+            ):
+                if proof[key] != expected:
+                    raise ValueError("Unexpected application or test revision")
+            for label in ("before", "after"):
+                path = args.folder / f"p13-{label}.xml"
+                if (
+                    path.stat().st_size > 4_194_304
+                    or hashlib.sha256(path.read_bytes()).hexdigest()
+                    != proof[label + "_report"]
+                ):
+                    raise ValueError("Staging JUnit differs from signed digest")
         if current:
             cases = parse(raw.decode())
             facts = read("graph")["record"]["assessment"]
@@ -167,14 +192,18 @@ if __name__ == "__main__":
                 raise ValueError("Regression does not cover the inspected revision")
     elif current:
         raise ValueError("P12 requires a regression report")
-    print(
-        encode(
-            verify(
-                read("graph"),
-                read("journal"),
-                read("context"),
-                (args.folder / f"{prefix}-public.hex").read_text().strip(),
-                read("delivery")["provider"],
-            )
-        )
+    verified = verify(
+        read("graph"),
+        read("journal"),
+        read("context"),
+        (args.folder / f"{prefix}-public.hex").read_text().strip(),
+        read("delivery")["provider"],
     )
+    if prefix == "p13":
+        verified["synthetic_routing"] = {
+            "failed_before": proof["failed_case"],
+            "passed_after": proof["passed"],
+            "staging": proof["target"],
+            "fixed_commit": proof["fixed_commit"],
+        }
+    print(encode(verified))

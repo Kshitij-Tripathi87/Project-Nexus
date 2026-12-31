@@ -68,7 +68,35 @@ class Proof(Closed):
     signature: str = Field(pattern=r"^[a-f0-9]{128}$")
 
 
+class TierRehearsal(Closed):
+    """Supplemental staging observation, never an independent QA or release gate."""
+
+    base_commit: Hex
+    fixed_commit: Hex
+    before_digest: Hex
+    staged_digest: Hex
+    test_digest: Hex
+    before_report: Hex
+    after_report: Hex
+    failed_case: Literal["test_active_pro"]
+    passed: Literal[8]
+    target: Literal["loopback"]
+    before: Literal["standard"]
+    after: Literal["priority"]
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if (
+            self.base_commit == self.fixed_commit
+            or self.before_digest == self.staged_digest
+            or self.before_report == self.after_report
+        ):
+            raise ValueError("Expected distinct application versions and reports")
+        return self
+
+
 class Regression(Closed):
+    routing: TierRehearsal | None = None
     suite: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     report: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     artifact: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
@@ -94,7 +122,7 @@ def verify_regression(source, subject, body, now):
         "context": subject,
         "mission_version": body.mission_version,
         "result": "all_passed",
-        "evidence": qa.model_dump(exclude={"signature"}),
+        "evidence": qa.model_dump(exclude={"signature"}, exclude_none=True),
     }
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(source.qa_key)).verify(
         bytes.fromhex(qa.signature), encode(signed).encode()
@@ -132,7 +160,10 @@ def deployment_status(source, body, deployment, status, now):
     completed = datetime.fromisoformat(status["created_at"])
     if (
         completed.tzinfo is None
-        or not body.build.timestamp <= completed.timestamp() <= body.runtime.timestamp <= now
+        or not body.build.timestamp
+        <= completed.timestamp()
+        <= body.runtime.timestamp
+        <= now
     ):
         raise ValueError("Invalid deployment chronology")
     return {
@@ -398,6 +429,8 @@ def install_delivery(
         g=identity,
     ):
         payload = body.model_dump()
+        if body.regression and body.regression.routing is None:
+            payload["regression"].pop("routing", None)
         for optional in ("deployment_id", "regression"):
             if payload[optional] is None:
                 del payload[optional]
