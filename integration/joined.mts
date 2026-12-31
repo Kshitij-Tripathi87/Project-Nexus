@@ -71,6 +71,9 @@ for (const name of [
 const targetPath = resolve(dir, "customers.sqlite");
 const seed = new DatabaseSync(targetPath);
 seed.exec(sql("target/002_customers_sqlite"));
+const affected = JSON.parse(readFileSync(resolve(dir, "affected.json"), "utf8"));
+assert.deepEqual(Object.keys(affected), ["cus_101", "cus_102", "cus_103", "cus_104", "cus_105"]);
+assert.ok(Object.values(affected).every(value => value === "standard"));
 for (let i = 101; i <= 105; i++)
   seed
     .prepare(
@@ -79,7 +82,7 @@ for (let i = 101; i <= 105; i++)
     .run(
       "cus_" + i,
       "Staging " + i,
-      "standard",
+      affected["cus_" + i],
       i + "@example.invalid",
       "000" + i,
       "ref_" + i,

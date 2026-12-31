@@ -72,3 +72,7 @@ Preserve P9 at 27081fd, migration 018, source-bound inspection readback, role se
 ## P12 · 31 December 2026
 
 Preserve P11 at 16dd527 and the [P12 evidence boundaries](../integration/P12-qualification.md). Handrail ca81267 staging, Workflo revision-retention regression and a separate local observation process. Keep the five-row target read-only. Customer defect coverage, external rollout, independent key custody, enterprise identity, independent review and Gate B remain open. Production NO-GO.
+
+## P13 · 31 December 2026
+
+Preserve P12 at 36bd413 and both pinned app commits in [P13 qualification](../integration/P13-qualification.md). Native Workflo probes and loopback staging cover active Pro routing. Handrail remains read-only. Independent external deployment, key custody, enterprise identity, independent review and Gate B remain outstanding. Production NO-GO.

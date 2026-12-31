@@ -83,6 +83,62 @@ function Identifier({ value }) {
     </div>
   );
 }
+function TierProof({ proof, expanded, expired }) {
+  if (!proof) return null;
+  return (
+    <section className="panel tier-proof" aria-label="Support-tier regression">
+      <div className="tier-heading">
+        <h2>
+          <Route /> Active Pro routing
+        </h2>
+        <span>Synthetic · Local staging{expired ? " · Historical" : ""}</span>
+      </div>
+      <div className="tier-flow">
+        <div>
+          <small>Before · {short(proof.base_commit)}</small>
+          <strong>Standard</strong>
+          <span>
+            <TriangleAlert />1 failed · 7 passed
+          </span>
+        </div>
+        <ArrowRight />
+        <div>
+          <small>After · {short(proof.fixed_commit)}</small>
+          <strong>Priority</strong>
+          <span>
+            <Check />8 of 8 passed
+          </span>
+        </div>
+        <ArrowRight />
+        <div>
+          <small>Staging readback</small>
+          <strong>Priority</strong>
+          <span>
+            <Check />
+            Package matched
+          </span>
+        </div>
+      </div>
+      <details open={expanded}>
+        <summary>Workflo probe evidence</summary>
+        <p>
+          The same eight checks ran on both revisions. Only the active Pro case
+          failed before the fix. The five stored tiers remain unchanged.
+        </p>
+        <Details
+          items={[
+            ["Failed test", proof.failed_case],
+            ["Test suite", proof.test_digest],
+            ["Before · JUnit", proof.before_report],
+            ["After · JUnit", proof.after_report],
+            ["Staged app", proof.staged_digest],
+          ]}
+        />
+      </details>
+    </section>
+  );
+}
+
 function Assurance({ assessment, expired }) {
   const regression = assessment.regression;
   const provider = assessment.provider_status;
@@ -91,7 +147,7 @@ function Assurance({ assessment, expired }) {
   const rows = [
     [
       FileCheck2,
-      "Regression suite",
+      regression?.routing ? "Engine checks" : "Regression suite",
       regression ? regression.passed + " tests passed" : "Report required",
       regression
         ? "Signed · " + short(regression.report)
@@ -507,6 +563,14 @@ export default function Incident({
             </button>
           ))}
         </div>
+      )}
+      {["overview", "investigation", "delivery", "evidence"].includes(view) && (
+        <TierProof
+          key={view}
+          proof={a.regression?.routing}
+          expanded={view === "investigation"}
+          expired={deliveryExpired}
+        />
       )}
       {["overview", "delivery", "investigation"].includes(view) && (
         <Assurance assessment={a} expired={deliveryExpired} />

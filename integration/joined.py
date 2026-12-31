@@ -311,7 +311,7 @@ def summarize(reports, suite, case):
     reports.append(case)
     suite += (ROOT / "integration/revision_regression.py").read_bytes()
     raw = encode(reports).encode()
-    (OUT / "p12-workflo.json").write_bytes(raw)
+    (OUT / "p13-workflo.json").write_bytes(raw)
     return {
         "passed": len(reports),
         "report": "sha256:" + hashlib.sha256(raw).hexdigest(),
@@ -319,7 +319,7 @@ def summarize(reports, suite, case):
     }
 
 
-async def main():
+async def main(routing):
     target, image = bundle()
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(target.parent))
@@ -341,6 +341,7 @@ async def main():
     async with listen(app) as wf:
         case, ids, token = await native(wf, image)
         regression = summarize(reports, suite, case)
+        regression["routing"] = routing
         async with (
             handrail() as (hr, info),
             asyncpg.create_pool(
@@ -431,7 +432,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         worker_id=c.actor,
         grants=grants,
         binding_id=bid,
-        signing_id="p12-disposable",
+        signing_id="p13-disposable",
         dispatch_public_hex=public(signer),
         policy=policy,
         github=github,
@@ -507,7 +508,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             results = response.raise_for_status().json()
             if not isinstance(results, list) or len(results) > 1:
                 raise ValueError("Invalid deployment lookup")
-            (OUT / "p12-discovery.json").write_text(
+            (OUT / "p13-discovery.json").write_text(
                 encode(
                     {
                         "repository": REPO,
@@ -587,7 +588,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         )
         a = await request(root + "/assessment")
         assert a["record_set"]["counts"]["pending"] == 5
-        print("P12 six native previews, five review slots", flush=True)
+        print("P13 six native previews, five review slots", flush=True)
         await request(
             root + "/records",
             {"action": "agree", "slot": 1, "facts_digest": a["facts_digest"]},
@@ -615,7 +616,7 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         assert checked["source"] == SHA
         assert a["regression"]["report"] == regression["report"]
         assert a["provider_verification"] == "unproven"
-        (OUT / "p12-graph.json").write_text(encode(graph))
+        (OUT / "p13-graph.json").write_text(encode(graph))
         end = verify_records(packet, signer.public_key(), a["identity"])
         assert end["record_set"]["counts"]["agree"] == 5
         assert not end["execution_allowed"] and end["qa"] == "unproven"
@@ -623,13 +624,13 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
             end["inspection_digest"] == a["inspection_digest"]
             and end["comparison"] == "matched"
         )
-        (OUT / "p12-journal.json").write_text(encode(packet))
-        (OUT / "p12-public.hex").write_text(public(signer))
-        (OUT / "p12-context.json").write_text(encode(a["identity"]))
-        (OUT / "p12-delivery.json").write_text(
+        (OUT / "p13-journal.json").write_text(encode(packet))
+        (OUT / "p13-public.hex").write_text(public(signer))
+        (OUT / "p13-context.json").write_text(encode(a["identity"]))
+        (OUT / "p13-delivery.json").write_text(
             encode({"delivery": delivered, "provider": github.model_dump()})
         )
-        print("P12 authenticated native journey passed", flush=True)
+        print("P13 authenticated native journey passed", flush=True)
 
 
 async def browse(url, tokens, mid):
@@ -654,4 +655,9 @@ async def browse(url, tokens, mid):
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    from integration.tier_stage import stage
+
+    if not __debug__:
+        raise RuntimeError("Qualification requires Python assertions")
+    with stage(TMP, OUT) as routing:
+        asyncio.run(main(routing))

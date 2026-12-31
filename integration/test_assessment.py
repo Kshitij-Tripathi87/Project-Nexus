@@ -201,3 +201,33 @@ def test_independent_report_and_deployment_identity():
     ):
         with pytest.raises(ValueError):
             deployment_status(pins, body, deployment, {**status, **change}, 100)
+
+
+def test_tier_rehearsal_cannot_reuse_a_revision_or_change_environment():
+    from nexus.delivery import TierRehearsal
+
+    facts = {
+        "base_commit": "1" * 64,
+        "fixed_commit": "2" * 64,
+        "before_digest": "3" * 64,
+        "staged_digest": "4" * 64,
+        "test_digest": "5" * 64,
+        "before_report": "6" * 64,
+        "after_report": "7" * 64,
+        "failed_case": "test_active_pro",
+        "passed": 8,
+        "target": "loopback",
+        "before": "standard",
+        "after": "priority",
+    }
+    TierRehearsal.model_validate(facts)
+    for key, value in (
+        ("target", "production"),
+        ("fixed_commit", facts["base_commit"]),
+        ("staged_digest", facts["before_digest"]),
+        ("after_report", facts["before_report"]),
+        ("passed", 7),
+        ("before", "priority"),
+    ):
+        with pytest.raises(ValueError):
+            TierRehearsal.model_validate({**facts, key: value})
