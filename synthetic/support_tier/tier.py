@@ -15,7 +15,11 @@ def route(plan, state):
         "cancelled",
     ):
         raise ValueError("Unknown subscription")
-    return "priority" if state == "active" and plan == "enterprise" else "standard"
+    return (
+        "priority"
+        if state == "active" and plan in ("pro", "enterprise")
+        else "standard"
+    )
 
 
 class Handler(BaseHTTPRequestHandler):
