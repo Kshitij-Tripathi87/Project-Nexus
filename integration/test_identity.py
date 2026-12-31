@@ -144,6 +144,12 @@ async def tenant_pair(monkeypatch, request):
             httpx.AsyncClient(transport=httpx.MockTransport(provider.reply))
         )
         clients = {}
+        signer = ed25519.Ed25519PrivateKey.generate()
+        shadow = request.node.name.startswith(
+            ("test_delivery[shadow", "test_managed_browser")
+        )
+        from nexus.engines import ShadowPolicy
+
         realms = []
         requests = []
         for slug in ("red", "blue"):
@@ -166,6 +172,17 @@ async def tenant_pair(monkeypatch, request):
             worker = uuid4()
             binding = await Coordinator(pool, scope, worker, engines).register(refs)
             site = Site(
+                policy=ShadowPolicy(
+                    source_commit="a" * 40,
+                    customer_id="cus_demo",
+                    environment="staging",
+                    support_tier="priority",
+                )
+                if shadow
+                else None,
+                dispatch_public_hex=signer.public_key().public_bytes_raw().hex()
+                if shadow
+                else None,
                 github=delivery_fixture.source,
                 github_app=getattr(delivery_fixture, "app", None)
                 if slug == "red"
@@ -198,7 +215,6 @@ async def tenant_pair(monkeypatch, request):
             await provision(pool, r)
             await provision(pool, r)
         config = Managed(origin=ORIGIN, realms=realms)
-        signer = ed25519.Ed25519PrivateKey.generate()
         app = managed_api(pool, config, clients, signer, client, console=False)
 
         async def browser():
@@ -246,7 +262,7 @@ async def invite(owner, subject, role):
     assert res.status_code == 201, res.text
 
 
-async def create(c, scope, key=None):
+async def create(c, scope, key=None, profile="observe.v1"):
     return await c.post(
         MISSIONS,
         json={
@@ -254,6 +270,7 @@ async def create(c, scope, key=None):
             "project_id": str(scope.project),
             "environment_id": str(scope.environment),
             "intent": "Identical incident",
+            "workflow_profile": profile,
         },
         headers={"Idempotency-Key": key or str(uuid4())},
     )
@@ -807,7 +824,10 @@ async def test_assurance(tenant_pair):
 
 
 @pytest.mark.asyncio
-async def test_delivery(tenant_pair):
+@pytest.mark.parametrize(
+    "profile,width", [("observe.v1", 64), ("shadow.v1", 64), ("shadow.v1", 40)]
+)
+async def test_delivery(tenant_pair, monkeypatch, profile, width):
     from integration.delivery_fixture import RUN, SHA
     from nexus.canonical import encode, sign
 
@@ -817,7 +837,11 @@ async def test_delivery(tenant_pair):
     await invite(owner, "release", "engineer")
     actor = await login("red", "release")
     other = await login("blue", "owner-blue")
-    mid = (await create(actor, site.scope)).json()["data"]["mission_id"]
+    SHA = SHA[:width]
+    monkeypatch.setattr("integration.delivery_fixture.SHA", SHA)
+    mid = (await create(actor, site.scope, profile=profile)).json()["data"][
+        "mission_id"
+    ]
     root = MISSIONS + "/" + mid
     baseline = list(requests)
     query = {"source_sha": SHA, "run_id": RUN, "pull_number": 7, "mission_version": 1}
@@ -880,6 +904,99 @@ async def test_delivery(tenant_pair):
         and graph["record"]["authority"] == "shadow_only"
     )
     assert (await other.get("/nexus/v1/deployments")).json()["data"] == []
+    if profile == "shadow.v1":
+        detail = (await actor.get(root)).json()["data"]
+        assert detail["plan"]["source_commit"] == "a" * 40 != SHA
+        assert graph["record"]["delivery"]["source_sha"] == SHA
+        assert graph["record"]["assessment"]["relationship"] == "unlinked"
+        from cryptography.exceptions import InvalidSignature
+
+        from nexus.audit import verify_assessment
+
+        await invite(owner, "independent", "reviewer")
+        reviewer = await login("red", "independent")
+        path = root + "/assessment"
+        assert (await other.get(path)).status_code == 404
+        assert (await other.get(path + "/export")).status_code == 404
+
+        async def read():
+            return (await actor.get(path)).json()["data"]
+
+        async def decide(user, action, a, status=200, token=None, **changes):
+            body = {
+                k: a["proposable_link"][k]
+                for k in (
+                    "delivery_id",
+                    "affected_sha",
+                    "candidate_sha",
+                    "repository_id",
+                    "attempt",
+                )
+            }
+            body.update(action=action, facts_digest=a["facts_digest"], **changes)
+            res = await user.post(
+                path + "/candidate",
+                json=body,
+                headers={"Idempotency-Key": token or str(uuid4())},
+            )
+            assert res.status_code == status, res.text
+            return res.json().get("data")
+
+        a = await read()
+        assert a["next_action"] == "propose_candidate"
+        await decide(actor, "propose", a, 409, attempt=2)
+        await decide(actor, "propose", a, 409, repository_id=1)
+        await decide(actor, "propose", a, 409, candidate_sha="f" * 40)
+        await decide(reviewer, "propose", a, 403)
+        token = str(uuid4())
+        proposal = await decide(actor, "propose", a, token=token)
+        assert await decide(actor, "propose", a, token=token) == proposal
+        await decide(reviewer, "review", a, 409)
+        proposed = await read()
+        await decide(actor, "review", proposed, 403)
+        await decide(reviewer, "review", proposed)
+        linked = await read()
+        assert linked["relationship"] == "reviewed" and linked["qa"] == "unproven"
+        assert linked["candidate"]["reviewer"] != linked["candidate"]["proposer"]
+        assert (
+            not linked["execution_allowed"]
+            and linked["aggregate_verdict"] == "unverified"
+        )
+        packet = (await actor.get(path + "/export")).json()["data"]
+        verified = verify_assessment(packet, signer.public_key(), linked["identity"])
+        with pytest.raises(ValueError):
+            verify_assessment(
+                packet,
+                signer.public_key(),
+                dict(linked["identity"], tenant=str(uuid4())),
+            )
+        with pytest.raises(InvalidSignature):
+            verify_assessment(
+                dict(packet, complete=True), signer.public_key(), linked["identity"]
+            )
+        row = next(
+            x
+            for x in (await actor.get(MISSIONS)).json()["data"]
+            if x["mission_id"] == mid
+        )
+        views = [
+            verified,
+            row["assessment"],
+            (await actor.get(root)).json()["data"]["assessment"],
+            (await actor.get(root + "/incident-graph")).json()["data"]["record"][
+                "assessment"
+            ],
+        ]
+        assert all(v["facts_digest"] == linked["facts_digest"] for v in views)
+        await save({**query, "run_id": 42}, status=502)
+        unknown = await read()
+        assert unknown["comparison"] == "provider_unconfirmed"
+        assert (
+            unknown["delivery"]["finding"] == "matched"
+            and unknown["relationship"] == "invalidated"
+        )
+        await check(proof("runtime"), "matched")
+        assert (await read())["relationship"] == "invalidated"
     fixture.conclusion = "failure"
     assert (await save(query))["finding"] == "ci_failed"
     assert requests == baseline and set(fixture.requests) == {"GET"}
@@ -891,6 +1008,9 @@ async def test_delivery(tenant_pair):
         )
     ).is_success
     await save(query, status=409)
+    if profile == "shadow.v1":
+        assert (await read())["relationship"] == "invalidated"
+        await decide(reviewer, "review", proposed, 409)
     assert (await actor.get(root + "/incident-graph")).json()["data"]["record"][
         "finding"
     ] == "mission_changed"

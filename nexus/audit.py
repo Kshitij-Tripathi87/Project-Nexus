@@ -194,6 +194,11 @@ def main():
     parser.add_argument("--tenant", type=UUID, required=True)
     parser.add_argument("--mission", type=UUID, required=True)
     parser.add_argument("--version", type=int, required=True)
+    parser.add_argument(
+        "--assessment-identity",
+        type=Path,
+        help="Expected identity JSON from the trusted mission record for v2",
+    )
     args = parser.parse_args()
     try:
         public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(args.public_key))
@@ -201,10 +206,19 @@ def main():
             raw = f.read(16_777_217)
         if len(raw) > 16_777_216:
             raise ValueError
-        value = verify(
-            parse(raw.decode("utf8")), public, args.tenant, args.mission, args.version
-        )
-    except (OSError, ValueError, RecursionError):
+        doc = parse(raw.decode("utf8"))
+        if args.assessment_identity:
+            expected = parse(args.assessment_identity.read_text(encoding="utf8"))
+            if (expected["tenant"], expected["mission"], expected["version"]) != (
+                str(args.tenant),
+                str(args.mission),
+                args.version,
+            ):
+                raise ValueError
+            value = verify_assessment(doc, public, expected)["facts_digest"]
+        else:
+            value = verify(doc, public, args.tenant, args.mission, args.version)
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, InvalidSignature):
         print(encode({"integrity": "invalid"}))
         return 8
     print(
@@ -213,6 +227,67 @@ def main():
         )
     )
     return 0
+
+
+def assessment_packet(a, kid, key):
+    """An immutable point-in-time summary, separate from the v1 event archive."""
+    return sign(
+        {
+            "schema": "nexus.assessment-export.v2",
+            "key_id": kid,
+            "record": a,
+            "record_digest": digest(a),
+            "complete": False,
+            "missing": a["blockers"],
+            "limits": {"delivery": 1, "candidate": 1, "incident": 1, "observation": 1},
+            "omitted": [
+                "event_history",
+                "earlier_revisions",
+                "provider_payloads",
+                "record_set",
+                "independent_qa",
+                "business_receipts",
+            ],
+            "truncated": ["history"],
+        },
+        key,
+    )
+
+
+def verify_assessment(packet, public, identity):
+    """Require the expected tenant, scope, mission and revision from the caller."""
+    body = {k: v for k, v in packet.items() if k != "signature"}
+    public.verify(bytes.fromhex(packet["signature"]), encode(body).encode())
+    a = body["record"]
+    facts = {k: v for k, v in a.items() if k not in ("evaluated_at", "facts_digest")}
+    if (
+        body["schema"] != "nexus.assessment-export.v2"
+        or a["schema"] != "nexus.assessment.v1"
+        or a["identity"] != identity
+        or a["authority"] != "shadow_only"
+        or a["execution_allowed"] is not False
+        or digest(a) != body["record_digest"]
+        or digest(facts) != a["facts_digest"]
+        or body["complete"] is not False
+        or body["missing"] != a["blockers"]
+        or not body["omitted"]
+        or not body["truncated"]
+    ):
+        raise ValueError("Assessment context mismatch")
+    if a["relationship"] == "reviewed":
+        c = a["candidate"]
+        if (
+            not c["reviewer"]
+            or c["reviewer"] == c["proposer"]
+            or c["status"] != "reviewed"
+            or not c["link"]
+            or c["link"] != a["proposable_link"]
+            or any(c["link"][k] != v for k, v in identity.items())
+            or c["link"]["delivery_digest"] != a["delivery_digest"]
+            or c["link"]["candidate_sha"] != a["delivery"]["source_sha"]
+        ):
+            raise ValueError("Inconsistent candidate")
+    return a
 
 
 if __name__ == "__main__":

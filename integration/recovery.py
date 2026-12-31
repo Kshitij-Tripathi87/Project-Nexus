@@ -16,6 +16,8 @@ TABLES = (
     "delivery",
     "integration_events",
     "response_events",
+    "candidates",
+    "delivery_gaps",
     "plans",
     "events",
     "outbox",

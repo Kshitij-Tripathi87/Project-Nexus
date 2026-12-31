@@ -598,6 +598,8 @@ def build_api(
             )
             return result(req, {"mission_id": mid} if mid else None)
 
+    from nexus.assessment import load_many
+
     @api.get(prefix + "/missions")
     async def history(
         req: Request,
@@ -609,7 +611,7 @@ def build_api(
         g: Grant = identity,
     ):
         c = coordinator(g.actor)
-        async with c.transaction() as db:
+        async with c.transaction(snapshot=True) as db:
             try:
                 await c.binding(db, config.binding_id)
             except Conflict:
@@ -622,6 +624,26 @@ def build_api(
                 raise Problem(422, "INVALID_CURSOR") from None
             except LookupError:
                 raise Problem(404, "MISSION_NOT_FOUND") from None
+            assessments = await load_many(
+                db, config, [item["mission_id"] for item in data]
+            )
+            for item in data:
+                a = assessments[item["mission_id"]]
+                item["assessment"] = {
+                    k: a[k]
+                    for k in (
+                        "schema",
+                        "facts_digest",
+                        "authority",
+                        "comparison",
+                        "relationship",
+                        "blockers",
+                        "next_action",
+                        "required_role",
+                        "execution_allowed",
+                        "earliest_expiry",
+                    )
+                }
             response = result(req, data, nxt)
             response["meta"].update(total=total, order=order)
             return response
@@ -634,8 +656,19 @@ def build_api(
 
     @api.get(prefix + "/missions/{mid}")
     async def detail(req: Request, mid: UUID, g: Grant = identity):
-        mission = await load(mid, g)
-        data = project(mission)
+        async with coordinator(g.actor).transaction(snapshot=True) as db:
+            try:
+                mission = await coordinator(g.actor, db).detail(mid)
+            except Conflict:
+                raise Problem(404, "MISSION_NOT_FOUND") from None
+            data = project(mission)
+            assessment = (await load_many(db, config, [mid])).get(mid)
+            if not assessment:
+                raise Problem(404, "MISSION_NOT_FOUND")
+            # Keep the detail payload stable on repeated reads. The envelope carries server_time.
+            data["assessment"] = {
+                k: v for k, v in assessment.items() if k != "evaluated_at"
+            }
         if (
             authorized(g)
             and config.enabled

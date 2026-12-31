@@ -14,7 +14,7 @@ from nexus.canonical import digest, encode, sign
 from nexus.control import Conflict
 from nexus.dispatch import issue
 from nexus.fixture import apply_one, check, fixture, readback
-from nexus.observe import Observation
+from nexus.observe import StoredObservation
 
 
 class Incident(Strict):
@@ -103,7 +103,7 @@ def shadow_evidence(task):
         task["state"] == "observed" and not task["attention"] and not task["revoked"]
     )
     try:
-        observed = Observation.model_validate(task["result"])
+        observed = StoredObservation.model_validate(task["result"])
     except ValidationError as exc:
         raise Conflict("Malformed shadow result") from exc
     recorded = [
