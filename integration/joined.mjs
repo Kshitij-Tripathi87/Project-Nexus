@@ -55,6 +55,7 @@ try {
   await shot("inspection");
   await tab("Delivery");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  assert.ok(await page.locator(".nx-identifier button").first().evaluate((el) => el.offsetWidth <= 32));
   await page.locator(".nx-identifier button").first().click();
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),

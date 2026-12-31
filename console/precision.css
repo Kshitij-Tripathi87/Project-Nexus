@@ -455,6 +455,10 @@
   user-select: all;
 }
 .nx-app .ix .nx-identifier button {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 0;
+  justify-content: center;
   padding: 4px;
   background: none;
   border: 0;
