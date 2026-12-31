@@ -84,3 +84,7 @@ Preserve P13 and both app commits. [P14 qualification](../integration/P14-qualif
 ## P15 · Staging observation guard
 
 P14 base 5e360d5. Separate signed staging receipts gate AWS shadow reviews. Preserve prior journals. Production NO-GO pending independent identity custody, durable rollback protection, supervised observer qualification, external review and Gate B. See integration/P15-qualification.md.
+
+## P16 · Private AWS observation
+
+P15 base f5bce2e. KMS-signed synthetic shadow review, scheduled heartbeat and single-host replay protection. Preserve signed journals. Separate administration, multi-host recovery, independent QA, hardware isolation and sustained subscriber operation remain open. See integration/P16-qualification.md.

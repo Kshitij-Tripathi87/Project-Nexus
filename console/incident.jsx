@@ -132,9 +132,9 @@ function TierProof({ proof, expanded, expired }) {
         </p>
         {proof.external && (
           <p>
-            Published version verified through AWS API readback, a downloaded
-            package comparison and remote invocations. Independently
-            administered signing remains pending.
+            Published version checked against the archived package digest and
+            remote invocations. Independently administered signing remains
+            pending.
           </p>
         )}
         <Details
@@ -611,7 +611,10 @@ export default function Incident({
             <strong>
               {held
                 ? "Review paused · " + words(guardState)
-                : "Staging observer · signature verified"}
+                : guard.receipt?.sequence
+                  ? "AWS KMS · signature verified · observation " +
+                    guard.receipt.sequence
+                  : "Staging observer · signature verified"}
             </strong>
             {view !== "delivery" && (
               <button onClick={() => choose("delivery")}>

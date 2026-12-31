@@ -2,13 +2,17 @@
 
 import os
 import re
+import sqlite3
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from nexus.audit import parse
 from nexus.canonical import digest, encode
+from nexus.stage_sequence import accept
 
 TTL = 180
 
@@ -26,17 +30,34 @@ def subject(facts):
 
 
 def validate(receipt, pin, expected, now, excluded):
-    key = bytes.fromhex(pin)
-    if key in [bytes.fromhex(x) for x in excluded if x]:
-        raise ValueError("Observer key reused")
     body = {k: v for k, v in receipt.items() if k != "signature"}
-    Ed25519PublicKey.from_public_bytes(key).verify(
-        bytes.fromhex(receipt["signature"]), encode(body).encode()
-    )
+    sig = bytes.fromhex(receipt["signature"])
+    message = encode(body).encode()
+    if pin.startswith("{"):
+        trust = parse(pin)
+        key = serialization.load_der_public_key(bytes.fromhex(trust["der"]))
+        if (
+            not isinstance(key, ec.EllipticCurvePublicKey)
+            or not isinstance(key.curve, ec.SECP256R1)
+            or body["target"] != trust["target"]
+            or body["key"] != trust["key"]
+            or body["package"] != trust["package"]
+            or type(body["sequence"]) is not int
+            or not 0 < body["sequence"] < 2**63
+        ):
+            raise ValueError("Unexpected observer or target")
+        key.verify(sig, message, ec.ECDSA(hashes.SHA256()))
+        purpose = "nexus.stage.kms.v1"
+    else:
+        raw = bytes.fromhex(pin)
+        if raw in [bytes.fromhex(x) for x in excluded if x]:
+            raise ValueError("Observer key reused")
+        Ed25519PublicKey.from_public_bytes(raw).verify(sig, message)
+        purpose = "nexus.stage.v1"
     stamp = body["observed"]
     if (
         body["subject"] != expected
-        or body["purpose"] != "nexus.stage.v1"
+        or body["purpose"] != purpose
         or type(stamp) is not int
         or body["result"] not in ("matched", "drift", "unavailable")
         or (
@@ -66,14 +87,27 @@ def assess(cfg, facts, now):
         if path.stat().st_size > 8192:
             raise ValueError("Oversized receipt")
         g = cfg.github
-        return validate(
-            parse(path.read_text()),
+        receipt = parse(path.read_text())
+        guard = validate(
+            receipt,
             pin,
             expected,
             now,
             [g.qa_key, g.observer, g.builder, cfg.dispatch_public_hex],
         )
-    except (KeyError, OSError):
+        if pin.startswith("{") and "receipt" in guard:
+            stage = facts["regression"]["routing"]["external"]
+            if (
+                stage["package_digest"] != receipt["package"]
+                or not receipt["target"].endswith(
+                    ":function:" + stage["function"] + ":" + stage["version"]
+                )
+                or receipt["target"].split(":")[3] != stage["region"]
+            ):
+                raise ValueError("Mission artifact mismatch")
+            accept(os.environ["NEXUS_STAGE_LEDGER"], receipt)
+        return guard
+    except (KeyError, OSError, sqlite3.Error):
         return {"state": "unavailable"}
     except (ValueError, TypeError, AttributeError, InvalidSignature, RecursionError):
         return {"state": "invalid"}
