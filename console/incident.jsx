@@ -83,6 +83,33 @@ function Identifier({ value }) {
     </div>
   );
 }
+function Assurance({ assessment, expired }) {
+  const regression = assessment.regression;
+  const provider = assessment.provider_status;
+  return (
+    <section className="ix-assurance" aria-label="Verification status">
+      <div>
+        <FileCheck2 />
+        <span>Regression suite</span>
+        <strong>{regression ? regression.passed + " tests passed" : "Report required"}</strong>
+        <small>{regression ? "Signed report · " + short(regression.report) : "Awaiting signed results"}</small>
+      </div>
+      <div>
+        <GitBranch />
+        <span>Deployment provider</span>
+        <strong>{expired ? "Observation expired" : provider ? "GitHub confirmed" : "Unconfirmed"}</strong>
+        <small>{provider ? provider.environment + " · " + provider.deployment_id : "External evidence required"}</small>
+      </div>
+      <div>
+        <ShieldCheck />
+        <span>Fix assurance</span>
+        <strong>{assessment.qa === "passed" ? "Plan regression passed" : "Independent QA unproven"}</strong>
+        <small>{assessment.qa === "passed" ? "Pinned suite and revision" : "Defect-specific evidence required"}</small>
+      </div>
+    </section>
+  );
+}
+
 function Fingerprint({ hash }) {
   if (!hash) return null;
   const bytes = hash.slice(7).match(/../g);
@@ -443,6 +470,9 @@ export default function Incident({
           ))}
         </div>
       )}
+      {["overview", "delivery", "investigation"].includes(view) && (
+        <Assurance assessment={a} expired={deliveryExpired} />
+      )}
       {(managed || set) && view === "overview" && (
         <div className="ix-grid">
           <section className="panel">
@@ -460,8 +490,8 @@ export default function Incident({
                 [
                   FileCheck2,
                   "Regression evidence",
-                  "Independent QA unproven",
-                  "A matching deployment alone cannot verify the fix.",
+                  a.regression ? "Signed suite results" : "Independent QA unproven",
+                  a.regression ? "Tested revision · " + short(a.tested_sha) : "Awaiting a trusted report",
                   false,
                 ],
               ]}
@@ -541,9 +571,9 @@ export default function Incident({
                 [
                   FileCheck2,
                   "Independent regression",
-                  "Unproven",
-                  "No trusted QA report",
-                  false,
+                  words(a.qa),
+                  a.qa === "passed" ? "Pinned regression suite" : a.regression ? "Suite coverage requires review" : "No trusted QA report",
+                  a.qa === "passed",
                 ],
               ]}
             />
@@ -556,6 +586,10 @@ export default function Incident({
                 ["Inspection", a.workflo_id],
                 ["Admitted run", a.inspected_run],
                 ["Evidence file", a.inspection_digest],
+                ["Tested revision", a.tested_sha],
+                ["Suite digest", a.regression?.suite],
+                ["Report digest", a.regression?.report],
+                ["QA public key", a.qa_issuer],
                 ["Observed", date(m.engines?.observed_at)],
                 ["Observation digest", a.observation_digest],
                 ["Human report", m.investigation ? "Recorded" : "None"],
@@ -631,6 +665,8 @@ export default function Incident({
                 ["Build digest", d?.build?.digest],
                 ["Runtime digest", d?.runtime?.digest],
                 ["Deployment", d?.runtime?.deployment],
+                ["Provider status", deliveryExpired ? "Expired" : words(a.provider_verification)],
+                ["GitHub status ID", a.provider_status?.status_id],
                 [
                   "Health",
                   d?.runtime?.healthy == null
@@ -796,7 +832,7 @@ export default function Incident({
                 ["Candidate", a.relationship],
                 ["Deployment", words(comparison)],
                 ["CI revision", d?.source_sha],
-                ["QA", "Unproven"],
+                ["QA", words(a.qa)],
               ]}
             />
             <button onClick={() => choose("evidence")}>

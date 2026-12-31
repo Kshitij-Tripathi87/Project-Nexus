@@ -317,6 +317,27 @@ def project(cfg, r):
             ),
         )
     )
+    current = relation == "reviewed" and finding == "matched"
+    regression = d.get("regression") if current else None
+    facts["regression"] = regression
+    if regression:
+        facts["tested_sha"] = d["source_sha"]
+        facts["qa_issuer"] = cfg.github.qa_key
+    if (
+        regression
+        and cfg.github.qa_plan_digest == r["digest"]
+        and wf.get("status") == "completed"
+        and wf.get("source_commit") == d["source_sha"]
+        and facts["inspection_digest"]
+        and r["state"] == "observed"
+    ):
+        facts["qa"] = "passed"
+        facts["blockers"].remove("independent_qa_missing")
+    provider = d.get("provider_status") if current else None
+    facts["provider_verification"] = "verified" if provider else "unproven"
+    facts["provider_status"] = provider
+    if not provider:
+        facts["blockers"].append("deployment_provider_unproven")
     facts["source_count"] = len(getattr(cfg, "review_sources", [])) if compatible else 0
     records = summarize(cfg, facts, r.get("items"), now)
     if records:
@@ -351,6 +372,8 @@ def project(cfg, r):
             "refresh_preview",
         ):
             facts.update(next_action="inspect_qa_gap", required_role="engineer")
+    if facts["qa"] == "passed" and facts["next_action"] == "inspect_qa_gap":
+        facts["next_action"] = "review_evidence" if provider else "refresh_delivery"
     return {**facts, "facts_digest": digest(facts), "evaluated_at": now.isoformat()}
 
 

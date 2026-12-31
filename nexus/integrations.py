@@ -160,6 +160,8 @@ async def observe(site, row):
             run_id=body["run_id"],
             pull_number=body["pull_number"],
             mission_version=row["mission_version"],
+            deployment_id=body.get("deployment_id"),
+            runtime=body.get("runtime"),
         )
         ci = await delivery.github(site.github, check, token)
         result.update(

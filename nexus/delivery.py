@@ -37,10 +37,24 @@ class GitHubSource(Closed):
     )
     builder: Hex | None = None
     observer: Hex | None = None
+    qa_key: Hex | None = None
+    qa_plan_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    qa_suite: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    deployment_environment: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$"
+    )
+    deployment_app_id: Number | None = None
 
     @model_validator(mode="after")
     def separate(self):
-        if self.builder and self.builder == self.observer:
+        if self.qa_plan_digest and not self.qa_key:
+            raise ValueError("Plan qualification requires a pinned QA suite and signer")
+        if bool(self.qa_key) != bool(self.qa_suite):
+            raise ValueError("Pin both QA key and regression suite")
+        if bool(self.deployment_environment) != bool(self.deployment_app_id):
+            raise ValueError("Pin both deployment environment and GitHub App")
+        keys = [key for key in (self.qa_key, self.builder, self.observer) if key]
+        if len(keys) != len(set(keys)):
             raise ValueError("Independent key pins required")
         return self
 
@@ -54,6 +68,77 @@ class Proof(Closed):
     signature: str = Field(pattern=r"^[a-f0-9]{128}$")
 
 
+class Regression(Closed):
+    suite: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    report: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    artifact: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    passed: Number
+    timestamp: Number
+    signature: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+def verify_regression(source, subject, body, now):
+    qa = body.regression
+    if not qa:
+        return
+    if (
+        not source.qa_key
+        or qa.suite != source.qa_suite
+        or not body.build
+        or qa.artifact != body.build.digest
+        or not body.build.timestamp <= qa.timestamp <= now
+    ):
+        raise ValueError("QA binding mismatch")
+    signed = {
+        "purpose": "nexus.regression.v1",
+        "context": subject,
+        "mission_version": body.mission_version,
+        "result": "all_passed",
+        "evidence": qa.model_dump(exclude={"signature"}),
+    }
+    Ed25519PublicKey.from_public_bytes(bytes.fromhex(source.qa_key)).verify(
+        bytes.fromhex(qa.signature), encode(signed).encode()
+    )
+
+
+def deployment_status(source, body, deployment, status, now):
+    expected = source.deployment_environment
+    if (
+        not source.deployment_app_id
+        or not expected
+        or not body.runtime
+        or not body.deployment_id
+        or deployment["id"] != body.deployment_id
+        or body.runtime.deployment != str(body.deployment_id)
+        or deployment["sha"] != body.source_sha
+        or deployment["environment"] != expected
+        or status["environment"] != expected
+        or status["state"] != "success"
+        or status["deployment_url"]
+        != f"https://api.github.com/repos/{source.repository}/deployments/{body.deployment_id}"
+        or any(
+            (row.get("performed_via_github_app") or {}).get("id")
+            != source.deployment_app_id
+            for row in (deployment, status)
+        )
+    ):
+        raise ValueError("Deployment identity mismatch")
+    completed = datetime.fromisoformat(status["created_at"])
+    if (
+        completed.tzinfo is None
+        or not completed.timestamp() <= body.runtime.timestamp <= now
+    ):
+        raise ValueError("Invalid deployment chronology")
+    return {
+        "deployment_id": body.deployment_id,
+        "status_id": status["id"],
+        "app_id": source.deployment_app_id,
+        "environment": expected,
+        "completed_at": status["created_at"],
+        "checked_at": now,
+    }
+
+
 class Inspection(Closed):
     source_sha: SHA
     run_id: Number
@@ -61,6 +146,8 @@ class Inspection(Closed):
     mission_version: Number
     build: Proof | None = None
     runtime: Proof | None = None
+    regression: Regression | None = None
+    deployment_id: Number | None = None
 
 
 def client():
@@ -123,7 +210,22 @@ async def github(source, body, installation_token=None):
         ci = "pending"
         if run["status"] == "completed":
             ci = "passed" if run["conclusion"] == "success" else "failed"
+        extra = {}
+        if body.deployment_id:
+            path = f"deployments/{body.deployment_id}"
+            deployment = await get(path)
+            statuses = await get(path + "/statuses?per_page=1")
+            if not isinstance(statuses, list) or not statuses:
+                raise ValueError("Missing deployment status")
+            extra["provider_status"] = deployment_status(
+                source,
+                body,
+                deployment,
+                statuses[0],
+                int(datetime.now(UTC).timestamp()),
+            )
         return {
+            **extra,
             "repository": repo,
             "repository_id": source.repository_id,
             "workflow_id": source.workflow_id,
@@ -137,6 +239,15 @@ async def github(source, body, installation_token=None):
 
 def source_pin(cfg):
     source = cfg.github.model_dump(exclude={"token_env"})
+    for field in (
+        "qa_key",
+        "qa_suite",
+        "qa_plan_digest",
+        "deployment_environment",
+        "deployment_app_id",
+    ):
+        if source.get(field) is None:
+            source.pop(field, None)
     app = getattr(cfg, "github_app", None)
     if app:
         source["app"] = app.model_dump(exclude={"interval"})
@@ -155,7 +266,7 @@ def context(config, mid, plan, ci):
         "binding": str(config.binding_id),
         "mission": str(mid),
         "plan_digest": plan,
-        **ci,
+        **{key: value for key, value in ci.items() if key != "provider_status"},
     }
 
 
@@ -180,6 +291,7 @@ def evaluate(source, subject, body, now):
             and (proof.deployment is not None or proof.healthy is not None)
         ):
             raise ValueError("Unexpected fields")
+    verify_regression(source, subject, body, now)
     if subject["ci"] != "passed":
         return "ci_" + subject["ci"]
     if not body.build:
@@ -190,7 +302,7 @@ def evaluate(source, subject, body, now):
         return "deployment_missing"
     if (
         body.runtime.timestamp < body.build.timestamp
-        or now - body.runtime.timestamp > 300
+        or now - body.runtime.timestamp >= 300
     ):
         return "stale_observation"
     if body.runtime.digest != body.build.digest:
@@ -236,10 +348,11 @@ def install_delivery(
             },
         }
 
-    async def mission(db, mid):
+    async def mission(db, mid, *, snapshot=False):
         row = await db.fetchrow(
             """SELECT id,version,state FROM nexus.missions
-               WHERE tenant=$1 AND binding=$2 AND id=$3 FOR SHARE""",
+               WHERE tenant=$1 AND binding=$2 AND id=$3"""
+            + ("" if snapshot else " FOR SHARE"),
             s.tenant,
             cfg.binding_id,
             mid,
@@ -278,7 +391,11 @@ def install_delivery(
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
         g=identity,
     ):
-        fingerprint = digest([str(mid), body.model_dump()])
+        payload = body.model_dump()
+        for optional in ("deployment_id", "regression"):
+            if payload[optional] is None:
+                del payload[optional]
+        fingerprint = digest([str(mid), payload])
 
         async def check(db):
             prior = await db.fetchrow(
@@ -355,7 +472,7 @@ def install_delivery(
             except (ValueError, InvalidSignature):
                 raise Problem(422, "INVALID_PROOF") from None
             data = {
-                **body.model_dump(),
+                **payload,
                 **ci,
                 "finding": finding,
                 "context": subject,
@@ -381,7 +498,7 @@ def install_delivery(
     @api.get(prefix + "/missions/{mid}/incident-graph")
     async def graph(req: Request, mid: UUID, g=identity):
         async with access(g, snapshot=True) as db:
-            m = await mission(db, mid)
+            m = await mission(db, mid, snapshot=True)
             row = await db.fetchrow(
                 base + " AND mission=$3 ORDER BY observed_at DESC,id LIMIT 1",
                 s.tenant,

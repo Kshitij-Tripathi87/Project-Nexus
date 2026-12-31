@@ -169,7 +169,7 @@ function Assessment({ a, me, request, reload }) {
         <div>
           <strong>Next · {text(a.next_action)}</strong> · {a.required_role}
           <small>
-            Independent QA unproven · Customer writes disabled · As of{" "}
+            Independent QA {a.qa} · Customer writes disabled · As of{" "}
             {date(a.evaluated_at)}
           </small>
         </div>
