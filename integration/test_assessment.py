@@ -347,3 +347,32 @@ def test_durable_high_water_mark(tmp_path):
     path.unlink()
     with pytest.raises(FileNotFoundError):
         accept(path, receipt)
+
+
+def test_mission_renewal_gap_invalidates_previous_reviews(tmp_path):
+    import pytest
+
+    from nexus.stage_sequence import accept, initialize
+
+    path = tmp_path / "cursor"
+    initialize(path)
+
+    def read(scope, seq, stamp, now, state="matched"):
+        return accept(
+            path,
+            {"subject": scope, "sequence": seq, "observed": stamp, "result": state},
+            now=now,
+        )
+
+    assert read("mission", 1, 10, 10) == 1
+    assert read("mission", 2, 100, 101) == 1
+    assert read("heartbeat", 3, 220, 220) == 3
+    assert read("mission", 2, 100, 279) == 1
+    with pytest.raises(ValueError):
+        read("mission", 2, 100, 280)
+    assert read("mission", 4, 279, 280) == 4
+    with pytest.raises(ValueError):
+        read("mission", 5, 278, 281)
+    assert read("mission", 5, 281, 281, "drift") == 5
+    assert read("mission", 6, 282, 282) == 6
+    assert read("mission", 7, 283, 283) == 6

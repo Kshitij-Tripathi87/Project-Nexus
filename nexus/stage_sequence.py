@@ -16,7 +16,7 @@ def initialize(path):
         )
 
 
-def accept(path, receipt):
+def accept(path, receipt, *, now=None, ttl=180):
     uri = Path(path).resolve(strict=True).as_uri() + "?mode=rw"
     with closing(sqlite3.connect(uri, uri=True, timeout=0.25)) as db, db:
         db.execute("PRAGMA synchronous=FULL")
@@ -30,3 +30,30 @@ def accept(path, receipt):
         )
         if result.rowcount != 1:
             raise ValueError("Observer rollback or conflicting sequence")
+
+        if now is None:
+            return None
+        db.execute("""CREATE TABLE IF NOT EXISTS continuity (
+            scope TEXT PRIMARY KEY, stamp INTEGER NOT NULL,
+            epoch INTEGER NOT NULL, seq INTEGER NOT NULL, healthy INTEGER NOT NULL)""")
+        scope, stamp, seq = receipt["subject"], receipt["observed"], receipt["sequence"]
+        if not stamp <= now < stamp + ttl:
+            raise ValueError("Observation outside review window")
+        prior = db.execute(
+            "SELECT stamp,epoch,seq,healthy FROM continuity WHERE scope=?", (scope,)
+        ).fetchone()
+        if prior and prior[2] == seq:
+            return prior[1]
+        if prior and stamp < prior[0]:
+            raise ValueError("Observer time moved backwards")
+        # A global heartbeat cannot renew a mission. Even a delayed delivery
+        # issued before expiry starts a new window after local timeout.
+        healthy = receipt["result"] == "matched"
+        epoch = (
+            prior[1] if prior and prior[3] and healthy and now < prior[0] + ttl else seq
+        )
+        db.execute(
+            "INSERT OR REPLACE INTO continuity VALUES(?,?,?,?,?)",
+            (scope, stamp, epoch, seq, int(healthy)),
+        )
+        return epoch

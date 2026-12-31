@@ -1,0 +1,27 @@
+{
+  "preflight": "BLOCKED",
+  "boot": "NOT_RUN",
+  "gate_b": "UNQUALIFIED",
+  "checks": {
+    "platform": {
+      "observed": "6.18.64",
+      "status": "OK"
+    },
+    "kvm": {
+      "status": "BLOCKED",
+      "reason": "[Errno 2] No such file or directory: '/dev/kvm'"
+    },
+    "cgroup_v2": {
+      "status": "BLOCKED",
+      "reason": "[Errno 2] No such file or directory: '/sys/fs/cgroup/cgroup.controllers'"
+    },
+    "nft_path": {
+      "status": "BLOCKED",
+      "reason": "nft unavailable on PATH"
+    },
+    "release_inputs": {
+      "status": "BLOCKED",
+      "reason": "release manifest and its separately approved digest required"
+    }
+  }
+}

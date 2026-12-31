@@ -105,7 +105,9 @@ def assess(cfg, facts, now):
                 or receipt["target"].split(":")[3] != stage["region"]
             ):
                 raise ValueError("Mission artifact mismatch")
-            accept(os.environ["NEXUS_STAGE_LEDGER"], receipt)
+            guard["window"] = accept(
+                os.environ["NEXUS_STAGE_LEDGER"], receipt, now=now, ttl=TTL
+            )
         return guard
     except (KeyError, OSError, sqlite3.Error):
         return {"state": "unavailable"}

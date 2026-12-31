@@ -130,6 +130,34 @@ function TierProof({ proof, expanded, expired }) {
           The same eight checks ran on both revisions. Only the active Pro case
           failed before the fix. The five stored tiers remain unchanged.
         </p>
+        {proof.base_commit ===
+          "536d75d61c02e24ad117d5c2a4fbf06f2325599dc226a2d4ff5d2a94f6f77a4c" &&
+          proof.fixed_commit ===
+            "59f004f4fcde9de10f0945e3a05e0e963117a07dff1bfe01089151dcedd0a6f7" && (
+            <div>
+              <strong>Routing change · tier.py</strong>
+              <p>
+                Active Pro accounts now receive the same priority tier as active
+                Enterprise accounts.
+              </p>
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                href={
+                  "https://github.com/Kshitij-Tripathi87/Project-Nexus/compare/" +
+                  proof.base_commit +
+                  "..." +
+                  proof.fixed_commit
+                }
+              >
+                Compare the two tested revisions
+              </a>
+              <p>
+                Release engineer · Supply the isolated Workflo change receipt.
+                Independent QA · Verify this exact artifact and grant.
+              </p>
+            </div>
+          )}
         {proof.external && (
           <p>
             Published version checked against the archived package digest and
@@ -214,7 +242,7 @@ function Assurance({ assessment, expired }) {
           : "Independent QA unproven",
       qualified ? "Pinned suite and revision" : "Defect coverage pending",
       qualified,
-      "Each response records feedback only. Shadow mode prevents execution even when every check passes.",
+      "The independent QA operator must bind the failing case, candidate artifact and passing suite to the same grant. The release engineer must first supply a qualified worker receipt.",
     ],
   ];
   return (
@@ -628,15 +656,15 @@ export default function Incident({
                   drift:
                     "Runtime or configuration changed. Investigate the deployment and obtain fresh previews.",
                   expired:
-                    "Observation expired. Recheck the published version before resuming review.",
+                    "Mission renewal expired. The staging operator must restore the subscriber. An engineer must refresh stale previews before a reviewer can respond.",
                   unavailable:
-                    "Check the observer service and its pinned public key. Reload after recovery.",
+                    "Ask the staging operator to check mission delivery, the pinned key and the replay ledger. Reload after recovery.",
                   invalid:
                     "Signature or mission binding failed. Verify the observer identity and deployment evidence.",
                   unlinked:
                     "Refresh delivery evidence and review the candidate revision.",
                 }[guardState]
-              : "Shadow feedback only · Observation expires " +
+              : "Shadow feedback only · Mission receipt expires " +
                 date(guard.expires * 1000)}
           </p>
         </section>

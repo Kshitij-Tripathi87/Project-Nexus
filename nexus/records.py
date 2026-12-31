@@ -24,6 +24,7 @@ def context(a, cfg):
     return digest(
         [
             *([a["stage_guard"].get("binding")] if "stage_guard" in a else []),
+            *([a["stage_guard"]["window"]] if "window" in a.get("stage_guard", {}) else []),
             a["identity"],
             a["delivery_digest"],
             a["comparison"],

@@ -88,3 +88,7 @@ P14 base 5e360d5. Separate signed staging receipts gate AWS shadow reviews. Pres
 ## P16 · Private AWS observation
 
 P15 base f5bce2e. KMS-signed synthetic shadow review, scheduled heartbeat and single-host replay protection. Preserve signed journals. Separate administration, multi-host recovery, independent QA, hardware isolation and sustained subscriber operation remain open. See integration/P16-qualification.md.
+
+## P17 · Shadow review continuity
+
+Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isolated change, independent QA, supervised staging endurance and customer qualification remain open. No business authority.

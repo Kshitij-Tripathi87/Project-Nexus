@@ -237,6 +237,12 @@ if __name__ == "__main__":
                 (args.folder / f"{prefix}-public.hex").read_text().strip(),
             ],
         )
+        # The continuity window is a Nexus-signed local ledger fact.
+        if "window" in snapshot["stage_guard"]:
+            window = snapshot["stage_guard"]["window"]
+            if type(window) is not int or not 0 < window <= receipt["sequence"]:
+                raise ValueError("Invalid review window")
+            guard["window"] = window
         if guard["state"] != "matched" or guard != snapshot["stage_guard"]:
             raise ValueError("Invalid historical staging observation")
         verified["stage_guard"] = "matched_at_review"

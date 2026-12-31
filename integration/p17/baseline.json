@@ -1,0 +1,82 @@
+{
+  "stack": [
+    {
+      "number": 14,
+      "base": "8c2b302dca52b5057eecdf4bc16d5a21345b1f8d14ec992429ec1f3aa55e56b7",
+      "head": "feat/p10-native-incident",
+      "source": "55e66b4b8b0b609892eeefd64c1383478ea68f8fded087001fa4d2473642aeb8",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 15,
+      "base": "55e66b4b8b0b609892eeefd64c1383478ea68f8fded087001fa4d2473642aeb8",
+      "head": "feat/p11-assurance",
+      "source": "16dd5277827b67b3f00206c8733ca8cff95541312a62fd8fd3eeb29c191cf608",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 16,
+      "base": "16dd5277827b67b3f00206c8733ca8cff95541312a62fd8fd3eeb29c191cf608",
+      "head": "feat/p12-shadow-assurance",
+      "source": "36bd4136778ef040e2578a02cad8b2135a5cc4129c126dd2e051ba4da320b4a1",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 17,
+      "base": "36bd4136778ef040e2578a02cad8b2135a5cc4129c126dd2e051ba4da320b4a1",
+      "head": "feat/p13-tier-incident",
+      "source": "a55b6ab4d4ec89d52cee9379ef21516c2566f1f7048d12afa095b644df85d4e0",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 18,
+      "base": "a55b6ab4d4ec89d52cee9379ef21516c2566f1f7048d12afa095b644df85d4e0",
+      "head": "feat/p14-external-staging",
+      "source": "5e360d5e9ae87e8aa3e83aeab03246e123c74ac9bb6616fee60ca4ba60f948df",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 19,
+      "base": "5e360d5e9ae87e8aa3e83aeab03246e123c74ac9bb6616fee60ca4ba60f948df",
+      "head": "feat/p15-review-assurance",
+      "source": "f5bce2e874cb79fa563596b2ebad7d1c62ad31a3968a596094761a67cd50752a",
+      "draft": true,
+      "review_submissions": 0
+    },
+    {
+      "number": 20,
+      "base": "f5bce2e874cb79fa563596b2ebad7d1c62ad31a3968a596094761a67cd50752a",
+      "head": "feat/p16-kms-observer",
+      "source": "d7d73ff70216c9badde294255731c0ef5dbb0ff216def5453bab3a6de8f3c121",
+      "draft": true,
+      "review_submissions": 0
+    }
+  ],
+  "tree": "ad51a43c84211d028859a460d3372b5eeb906c5a0b215fd5536231da6f3ba55b",
+  "engines": {
+    "workflo": "9782c2bd62de38c40d6e1b94506ea85b807cd2df",
+    "handrail-p12": "ca81267af969ab20611574dafdcded217d86acc0d9ac0b94820610f408862834"
+  },
+  "sha256": {
+    ".engines/p14-after.xml": "574a7f2dd429b7f95f051920230cdc11b0fb439562ce0eabdde6b16098a6599f",
+    ".engines/p14-before.xml": "7f7fe3d8913c7abaac7d9efccc5fa5efc9eafc17e360b1e490aad98eab4bc4be",
+    ".engines/p14-context.json": "341e8ac560d7840b4f8179139b58f22ab1c4d7be82597b7527b49c898361f099",
+    ".engines/p14-delivery.json": "aaf4bc85cd5c1e2a7f745fe753e98fab1d223c5fe0826625c12147973804f58c",
+    ".engines/p14-discovery.json": "2d5fa2818ab8c901573da003d6c34b0360efdd6230cb40e9510184998fc9c2fe",
+    ".engines/p14-external.json": "9d3611571fe96a18795fecd1350337bfcdf5a0d7d443193250f05b62017e1f01",
+    ".engines/p14-graph.json": "82dfd8828e3c691ab18ec4bf1a3daf1a0c3a4d6754e27e00c65041fafa5f07b5",
+    ".engines/p14-journal.json": "65c0d4823d9c27af341b2757ca21c6e8394adce139726b41a30f3485c2d34e91",
+    ".engines/p14-observed.zip": "8052cc2b9bbe6342ecbb30e7efd1f1ee3739cf9384b545b53df9125a32924989",
+    ".engines/p14-public.hex": "1da920d7e0bf141bedb58858656f0e88efeabcf579ac013c5efab972a736b9f2",
+    ".engines/p14-workflo.json": "df65775575404c01c74732353161c371a530b0e94a224db8769710c09bbb6f1a",
+    ".engines/p16-trust.json": "12d06ff42ba4cfae5e9a1e74dc79ba42c42da66ad90322c11ac62eb41566fcb4",
+    "integration/handrail.patch": "72ce9513188c56a7a3d16e9ab0e3d30ee1a049022bc6284fdd8347918b68ad75",
+    "integration/workflo.patch": "1191f17afbda9873c8c3f94f766e22bc76613ae7f9519276303ecb25a8b1e671"
+  },
+  "workflo_diff": "1d902e9a76452fab40cb26ff4a8f4c06b16c59543ddcc05a5c73da68478ffe87"
+}
