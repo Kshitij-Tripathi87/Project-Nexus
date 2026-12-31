@@ -8,9 +8,13 @@ from integration.tier_stage import FIX, GREEN, pinned
 
 
 def package():
+    return package_candidate(pinned(GREEN, "tier.py", FIX))
+
+
+def package_candidate(source: bytes):
     payload = io.BytesIO()
     files = {
-        "tier.py": pinned(GREEN, "tier.py", FIX),
+        "tier.py": source,
         "lambda_entry.py": (
             Path(__file__).resolve().parents[1]
             / "synthetic/support_tier/lambda_entry.py"
