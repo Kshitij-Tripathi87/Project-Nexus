@@ -86,14 +86,21 @@ def read_result(process, timeout=240):
     return json.loads(value)
 
 
-def run(root, weights, out, size, profile="full"):
+def run(root, weights, out, size, profile="full", requested_group=None):
+    requested_group = requested_group or size
+    if requested_group != size and not (
+        requested_group == "7B" and size == "3B" and profile == "compact"
+    ):
+        raise ValueError("unsupported fallback")
     if profile not in {"full", "compact"}:
         raise ValueError("profile")
     if os.geteuid() == 0:
         raise PermissionError("non-root")
     out.mkdir(mode=0o700, exist_ok=True)
     cases = [
-        c for c in json.loads((root / "cases.json").read_text()) if c["model"] == size
+        c
+        for c in json.loads((root / "cases.json").read_text())
+        if c["model"] == requested_group
     ]
     if len(cases) != 10:
         raise ValueError("cohort")
@@ -125,6 +132,7 @@ def run(root, weights, out, size, profile="full"):
                     "mode": "shadow",
                     "execution_allowed": False,
                     "model": MODELS[size],
+                    "actual_model": size,
                     "selected": [],
                     "profile": profile,
                 }
@@ -223,5 +231,6 @@ if __name__ == "__main__":
         Path(sys.argv[2]),
         Path(sys.argv[3]),
         sys.argv[4],
-        sys.argv[5] if len(sys.argv) == 6 else "full",
+        sys.argv[5] if len(sys.argv) >= 6 else "full",
+        sys.argv[6] if len(sys.argv) == 7 else None,
     )

@@ -118,7 +118,8 @@ def grade(root, folder, qa_folder):
             encode(
                 {
                     "id": cid,
-                    "model": case["model"],
+                    "model": body.get("actual_model", case["model"]),
+                    "requested_model": case["model"],
                     "ref": ref,
                     "receipt": digest(doc) if doc else None,
                     "qa_receipt": digest(q) if q else None,
