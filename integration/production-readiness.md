@@ -185,3 +185,7 @@ P23 remains NO-GO. [Coding workspace](p23/README.md) requires detached synthetic
 ## P24 · Synthetic two-file review
 
 Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semantic retrieval and static QA. Preserve the P23 profile. No customer writes or external inference. Independent administrative custody and Gate B remain unproven. Production NO-GO. See integration/p24/README.md.
+
+## P25 · Offline model qualification
+
+Workflo d1b51f2 and Nexus integration/p25 add an opt-in CLI with four seeded method completions and two signed reference evaluations. P24 web routing unchanged. No target execution or external inference. Gate B, independent custody and package-level tests outstanding. Production NO-GO. See integration/p25/README.md.
