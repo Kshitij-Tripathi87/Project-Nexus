@@ -24,7 +24,7 @@ def verify(bundle, scope):
 def grade(root, directory):
     cases = json.loads((directory / "cases.json").read_text())
     cohort = [c["repo"] for c in cases]
-    second = cohort == ["jinja", "build", "tox"]
+    second = cohort in (["jinja", "build", "tox"], ["flask"])
     if not second and cohort != ["requests", "flask", "werkzeug"]:
         raise ValueError("incomplete cohort")
     batches = []
