@@ -77,7 +77,7 @@ async def run():
         mid_binding, "Active Pro accounts receive standard support", "development-p19"
     )
     mission = await c.detail(mid)
-    if os.getenv("NEXUS_P20_HOME"):
+    if os.getenv("NEXUS_P20_HOME") or os.getenv("NEXUS_P21_HOME"):
         from integration.p20.qualification import exercise
 
         rehearsal = await exercise(config, mission, Path(os.environ["WORKFLO_ROOT"]))
@@ -166,6 +166,19 @@ async def run():
             r = await client.get(path)
             r.raise_for_status()
             data = r.json()["data"]
+            if os.getenv("NEXUS_P21_HOME"):
+                proof = data["proposal_proof"]
+                assert not proof["execution_allowed"]
+                nodes = {node["id"]: node for node in proof["graph"]}
+                assert nodes["qa"]["parents"] == ["artifact", "suite"]
+                assert (
+                    nodes["runtime"]["status"] == nodes["review"]["status"] == "Missing"
+                )
+                assert nodes["qa"]["digest"] == proof["job"]["receipt"]
+                assert len(proof["paired"]["after"]) == 11
+                print(
+                    "Only pro/active changed across 11 paired HTTP cases. Graph binds QA and leaves deployment and Handrail missing."
+                )
             assert (
                 data["proposal_proof"]["state"] == "rehearsed"
                 and data["assessment"]["qa"] == "unproven"
@@ -177,7 +190,9 @@ async def run():
         if os.getenv("P19_SCREEN_DIR"):
             child = await asyncio.create_subprocess_exec(
                 "node",
-                "integration/p20/journey.mjs"
+                "integration/p21/journey.mjs"
+                if os.getenv("NEXUS_P21_HOME")
+                else "integration/p20/journey.mjs"
                 if os.getenv("NEXUS_P20_HOME")
                 else "integration/p19/journey.mjs",
                 stdin=asyncio.subprocess.PIPE,
@@ -189,6 +204,33 @@ async def run():
             )
             await child.communicate(encode({"url": url, "token": token}).encode())
             assert child.returncode == 0
+        if os.getenv("NEXUS_P21_HOME"):
+            from integration.p21.session import Session
+
+            other = await c.create(
+                mid_binding, "Check Active Pro regression again", "p21-fresh-run"
+            )
+            second = await c.detail(other)
+            await rehearsal.attach(config, second)
+            reopened = Session(rehearsal.home, rehearsal.worker)
+            proof = reopened.project(config, second)
+            assert proof["job"]["generation"] == 1
+            assert proof["review"] != reopened.project(config, mission)["review"]
+            reopened.queue.cancel(proof["job"]["id"])
+            async with httpx.AsyncClient(base_url=url, trust_env=False) as client:
+                client.headers["Authorization"] = "Bearer " + token
+                response = await client.get("/nexus/v1/missions/" + str(other))
+                response.raise_for_status()
+                assert response.json()["data"]["proposal_proof"] == {
+                    "state": "unavailable",
+                    "execution_allowed": False,
+                }
+                assert (await client.get(path)).json()["data"]["proposal_proof"][
+                    "state"
+                ] == "rehearsed"
+            print(
+                "Fresh job completed on first lease. Cancellation hid the second receipt and preserved the first mission."
+            )
     finally:
         server.should_exit = True
         await task

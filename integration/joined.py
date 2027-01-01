@@ -439,7 +439,12 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         review_sources=sources,
     )
     rehearsal = None
-    if os.getenv("NEXUS_P20_HOME"):
+    if os.getenv("NEXUS_P21_HOME"):
+        from integration.p21.session import Session
+        rehearsal = Session(
+            Path(os.environ["NEXUS_P21_HOME"]), Path(os.environ["WORKFLO_ROOT"])
+        )
+    elif os.getenv("NEXUS_P20_HOME"):
         from integration.p20.run import Session
 
         rehearsal = Session(

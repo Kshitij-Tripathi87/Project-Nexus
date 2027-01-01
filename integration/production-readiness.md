@@ -175,3 +175,5 @@ P19 development added signed admission and a reproducible source overlay. Hardwa
 P19.1–6 added opt-in synthetic proposal evidence. The authenticated rehearsal preserves unproven QA and does not qualify Gate B. [Development results](p19/README.md#p191-through-p196--local-development-qualification).
 
 P20 remains NO-GO. [Engineering rehearsal](p20/README.md) uses pinned local packages and cannot satisfy deployment or production QA.
+
+P21 remains NO-GO. [Synthetic rehearsal](p21/README.md) grants no deployment, production QA or business action authority.

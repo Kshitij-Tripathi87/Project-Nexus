@@ -30,7 +30,7 @@ function Timeline({ events }) {
           if (e.tool === "evaluate" && e !== trials[0]) return null;
           return (
             <React.Fragment key={i}>
-              {["inspect", "baseline"].includes(e.tool) && (
+              {(i === 0 || e.tool === "baseline") && (
                 <div className="er-role">
                   {i === 0 ? "Workflo" : "Separate QA process"}
                 </div>
@@ -51,8 +51,10 @@ function Timeline({ events }) {
                   </details>
                 ) : (
                   <>
-                    {titles[e.tool]}
-                    {i !== 0 && (
+                    {e.tool === "inspect"
+                      ? "Inspected " + e.detail
+                      : titles[e.tool]}
+                    {e.tool !== "inspect" && (
                       <span>
                         {e.detail.replace(
                           "1 failing examples",
@@ -82,6 +84,13 @@ export default function EngineeringReview({ proof: p }) {
         <LockKeyhole size={13} />
         Shadow only
       </div>
+      {p.investigation && (
+        <div className="er-path">
+          <FileCode2 size={15} />
+          lambda_entry.py:18 → tier.py · route
+          <span>Inspect + plan only · Lease {p.job.generation}</span>
+        </div>
+      )}
       <div className="er-grid">
         <div>
           <div className="er-box">

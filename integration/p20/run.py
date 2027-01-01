@@ -15,7 +15,16 @@ from integration.lambda_package import package_candidate
 from integration.tier_stage import BASE, RED, pinned, sha
 from nexus.audit import parse
 from nexus.canonical import encode
-from nexus.engineering import ENGINE, Evidence, inspect_change, read, scope_of, verify
+from nexus.engineering import (
+    ADAPTER,
+    ENGINE,
+    PLANNER,
+    Evidence,
+    inspect_change,
+    read,
+    scope_of,
+    verify,
+)
 
 # Behavioral examples only. Independent QA has a separate test suite and input matrix.
 CASES = [
@@ -59,7 +68,7 @@ def open_store(home):
     )
 
 
-def propose(worker, scope, deadline, key_path):
+def propose(worker, scope, deadline, key_path, multi=False):
     code = (worker / "worker/src/workflo_worker_host/engineering.py").read_bytes()
     if sha(code) != ENGINE:
         raise ValueError("unapproved engineering harness")
@@ -68,7 +77,27 @@ def propose(worker, scope, deadline, key_path):
     started = time.time_ns() // 1000000
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "planner.py"
-        path.write_bytes(code)
+        if multi:
+            launcher = (
+                worker / "worker/src/workflo_worker_host/investigate.py"
+            ).read_bytes()
+            if sha(launcher) != PLANNER:
+                raise ValueError("planner pin")
+            adapter = (
+                Path(__file__).resolve().parents[2]
+                / "synthetic/support_tier/lambda_entry.py"
+            ).read_bytes()
+            if sha(adapter) != ADAPTER:
+                raise ValueError("adapter pin")
+            request = {
+                "files": {"tier.py": original, "lambda_entry.py": adapter.decode()},
+                "targets": {"route": CASES},
+                "permissions": ["inspect", "plan"],
+            }
+            (path.parent / "engineering.py").write_bytes(code)
+            path.write_bytes(launcher)
+        else:
+            path.write_bytes(code)
         result = subprocess.run(
             [sys.executable, "-ISB", str(path)],
             input=encode(request).encode(),
@@ -79,9 +108,20 @@ def propose(worker, scope, deadline, key_path):
             check=True,
         )
     candidate = parse(result.stdout.decode())
+    if multi:
+        changes = candidate.pop("changes")
+        if len(changes) != 1:
+            raise ValueError("unexpected change set")
+        investigation = {
+            **candidate,
+            "permissions": request["permissions"],
+            "planner": PLANNER,
+        }
+        candidate = changes[0]
     artifact = sha(package_candidate(candidate["source"].encode()))
     body = {
-        "purpose": "workflo.proposal.p20",
+        **({"investigation": investigation} if multi else {}),
+        "purpose": "workflo.proposal.p21" if multi else "workflo.proposal.p20",
         "scope": scope,
         "engine": ENGINE,
         "file": candidate["file"],
@@ -96,7 +136,7 @@ def propose(worker, scope, deadline, key_path):
     return {"body": body, "signature": key.sign(encode(body).encode()).hex()}
 
 
-def run(home, worker, config, mission, *, checkpoint_only=False):
+def run(home, worker, config, mission, *, checkpoint_only=False, multi=False):
     if (
         os.geteuid() == 0
         or not config.enabled
@@ -120,7 +160,7 @@ def run(home, worker, config, mission, *, checkpoint_only=False):
             verify(read(final), scope, store.worker, store.qa)
             return store
         if not first.exists():
-            doc = propose(worker, scope, deadline, home / "proposer/key")
+            doc = propose(worker, scope, deadline, home / "proposer/key", multi)
             inspect_change(doc, store.worker, scope)
             publish(first, encode(doc).encode())
         change = read(first)

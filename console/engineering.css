@@ -253,3 +253,17 @@
   white-space: normal;
   word-break: break-all;
 }
+.er-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 12px/1.5 monospace;
+  color: var(--nx-sub);
+  margin-bottom: 14px;
+}
+.er-path span {
+  margin-left: auto;
+  color: var(--nx-accent);
+  font: 12px system-ui;
+}

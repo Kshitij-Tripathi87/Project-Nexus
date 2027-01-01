@@ -35,6 +35,10 @@ def review(directory, scope, worker, secret):
     event("baseline", "Active Pro failed as expected · 7 of 8 passed")
     green = run_case(after, suite, False).decode()
     event("regression", "8 of 8 regression checks passed")
+    if "investigation" in body:
+        from integration.p21.differential import compare
+
+        paired = compare(before, after)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         # tier.py uses Path(__file__) to hash itself, so unpack only the two pinned members.
@@ -67,7 +71,8 @@ def review(directory, scope, worker, secret):
         raise ValueError("shared authority")
     event("attest", "QA evidence bound to the package and proposal")
     outcome = {
-        "purpose": "nexus.qa.p20",
+        **({"paired": paired} if "investigation" in body else {}),
+        "purpose": "nexus.qa.p21" if "investigation" in body else "nexus.qa.p20",
         "proposal": digest(doc),
         "suite": SUITE,
         "before": red,
