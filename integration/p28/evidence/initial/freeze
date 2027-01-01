@@ -1,0 +1,5 @@
+a3f03702e9a243bf337a07323d67c7e248627b5e4891e6dd80450e33d690d6f4  ../w28/worker/src/workflo_worker_host/retrieve.py
+514388d97c2e8bc379f2d4e6d1dc332635ec8586226a0e2ea28a69848796a85f  ../w28/worker/src/workflo_worker_host/explore.py
+d8868bbda334464fde182982822607f2a7a8038a2a991fc141f6ec52398b589c  ../w28/worker/src/workflo_worker_host/local_coder.py
+20fbb1140da9d936007572dc0f05261b94d009bc387e008f45de3a73f2d3a588  integration/p28/run.py
+23f976826b73ff30cf9e02db027ebd6e717120c48dcbee88f9be1a9d15174e1d  integration/p28/select_cases.py

@@ -1,0 +1,1 @@
+[{"id": "requests-2", "repo": "requests", "base": "bc7dd0fc4d56e808bcdd85ac2d797b3107c89259", "prefix": "src/requests/", "ticket": "Fix malformed value parsing for Content-Type (#7309)", "model": "3B"}, {"id": "flask-1", "repo": "flask", "base": "d3b78fd18a8d9e224cb9ef58a23cec9b1ffc9ce9", "prefix": "src/flask/", "ticket": "fix provide_automatic_options override", "model": "3B"}]
