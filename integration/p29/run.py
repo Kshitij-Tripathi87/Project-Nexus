@@ -49,7 +49,10 @@ def session(runtime, weights, size, logs):
         text=True,
         bufsize=1,
         cwd=tempfile.gettempdir(),
-        env={"OMP_NUM_THREADS": "7", "OPENBLAS_NUM_THREADS": "1"},
+        env={
+            "OMP_NUM_THREADS": "3" if size == "7B" else "7",
+            "OPENBLAS_NUM_THREADS": "1",
+        },
     )
 
 
@@ -117,7 +120,7 @@ def run(root, weights, out, size):
                         "execution_allowed": False,
                         "model": size,
                         "scope": digest(case),
-                        "expires": int(time.time()) + 245,
+                        "expires": int(time.time()) + (605 if size == "7B" else 245),
                         "context": hashlib.sha256(
                             json.dumps(payload, sort_keys=True).encode()
                         ).hexdigest(),
@@ -132,7 +135,7 @@ def run(root, weights, out, size):
                         json.dumps({"grant": grant, "payload": payload}) + "\n"
                     )
                     process.stdin.flush()
-                    result = read_result(process)
+                    result = read_result(process, timeout=600 if size == "7B" else 240)
                     if "error" in result:
                         raise ValueError("inference: " + result["error"])
                     if (
