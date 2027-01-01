@@ -155,3 +155,7 @@ Workflo e9d1e3f and integration/p26 add opt-in, local shadow repairs for two his
 ## P27 · Blind historical qualification
 
 Workflo 64121bb9 and integration/p27 add dependency ranking, a pinned 1.5B local model and single-host durable shadow jobs. Zero exact repairs across six primary blind cases. Separate named diagnostic also missed. Preserve P26. No customer or production execution. Gate B and production remain blocked.
+
+## P28 · Hybrid function retrieval and twenty-case historical evaluation
+
+Workflo ff4f802c and integration/p28 add lexical and local statistical retrieval, dependency expansion, two-round offline proposals and an experimental indexed-statement protocol. Twenty fresh historical cases attempted, 11 correct top files, 19 correct shortlist files, 9 complete shortlist coverages, 5 returned model responses, zero valid or exact patches and 15 blocked attempts. No historical package tests or proposals executed. P24 authenticated regression preserved; P27 console and durable scheduler untouched. Larger-model completion and repair accuracy remain blocked. See integration/p28/README.md. Gate B, independent behavioral QA, customer access and production release remain NO-GO.
