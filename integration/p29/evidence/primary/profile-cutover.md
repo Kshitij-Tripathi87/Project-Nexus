@@ -1,0 +1,5 @@
+# Runtime profile cutover (pre-reference)
+
+The 3B CPU-only full protocol takes about 90–110 seconds per case on this host. 7B needed a reduced batch buffer to load at all. To avoid an impractically long CPU-only qualification, select the first six 3B cases and first 7B case (by preregistered cohort order) for the full profile; all remaining cases use the compact two-call profile. No reference diffs have been opened, and the cutover does not depend on whether any patch is correct.
+
+Compact retains all twelve initial anchor IDs with abbreviated source previews, then exposes the selected anchor plus up to one related anchor, with one bounded replacement and 64 generation tokens. It uses the same AST index, ranking, weights, scope and validator. It is a distinct profile, not a controlled model-size comparison. Retain every completed full-profile receipt; interrupted in-flight work is not counted as an inference result. New local session keys are pinned per case. This still evaluates the same twenty unique historical inputs; disclose the profile split and all infrastructure failures.
