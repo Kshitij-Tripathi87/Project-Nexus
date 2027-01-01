@@ -1,5 +1,7 @@
+import hashlib
 import json
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pytest
 from cryptography.exceptions import InvalidSignature
@@ -35,6 +37,15 @@ def test_real_pinned_junit_report_pairs():
     )
     assert report_results(before, tests, {"test_tier::test_active_pro"}) == tests
     assert report_results(after, tests, set()) == tests
+    failure = ET.fromstring(before).find(".//failure").get("message")
+    expected = {
+        "test_tier::test_active_pro": hashlib.sha256(failure.encode()).hexdigest()
+    }
+    assert report_results(before, tests, set(expected), expected) == tests
+    with pytest.raises(ValueError, match="different baseline assertion"):
+        report_results(
+            before, tests, set(expected), {"test_tier::test_active_pro": "0" * 64}
+        )
     with pytest.raises(ValueError):
         report_results(before, tests, set())
     with pytest.raises(ValueError):
