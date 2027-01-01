@@ -98,3 +98,5 @@ See [P28 qualification](integration/p28/README.md) for the twenty-case historica
 
 
 **P29 experimental repair intelligence:** [architecture, actual blind evaluation and limitations](integration/p29/README.md). 20 real inference cases, 5 static-valid candidates, 0 exact fixes; accuracy gate FAIL, Gate B still blocked. No production execution.
+
+**P30 security and retrieval regression:** [qualification and development environment](integration/p30/README.md). Improved bounded context coverage on a known cohort and separated QA signing authorities; no blind repair or hardware qualification claimed. Shadow only.
