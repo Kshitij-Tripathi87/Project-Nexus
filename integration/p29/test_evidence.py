@@ -67,6 +67,15 @@ def test_sealed_twenty_case_roster_and_evidence():
         verify(doc, keys[cid])
         verify(q, qkey)
         assert doc["public"] == keys[cid] and doc["body"]["case"] == case
+        actual = doc["body"].get("actual_model", case["model"])
+        assert row["model"] == actual and row["requested_model"] == case["model"]
+        assert (
+            doc["body"]["model"]
+            == {
+                "3B": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+                "7B": "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c",
+            }[actual]
+        )
         assert row["receipt"] == digest(doc) and row["qa_receipt"] == digest(q)
         assert q["body"]["proposal"] == digest(doc)
         assert row["outcome"] == doc["body"]["outcome"]
