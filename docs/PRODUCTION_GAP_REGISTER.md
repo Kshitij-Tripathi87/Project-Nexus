@@ -139,3 +139,7 @@ P21 uses a local, caller-driven queue and process-level seccomp policy. Independ
 P22 verifies static rules only. Gate B, independent QA administration, distributed scheduling and runtime verification remain open. Feedback has no execution authority.
 
 P23 has no verified positive model response. Search uses a bounded vocabulary, repair uses static roles, and QA keys share administrative custody. Gate B is open.
+
+## P24 · Synthetic two-file review
+
+Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semantic retrieval and static QA. Preserve the P23 profile. No customer writes or external inference. Independent administrative custody and Gate B remain unproven. Production NO-GO. See integration/p24/README.md.

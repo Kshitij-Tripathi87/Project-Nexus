@@ -181,3 +181,7 @@ P21 remains NO-GO. [Synthetic rehearsal](p21/README.md) grants no deployment, pr
 P22 remains NO-GO. [Static lab](p22/README.md) runs on disposable data only, outside the customer control plane.
 
 P23 remains NO-GO. [Coding workspace](p23/README.md) requires detached synthetic mode, no engines and no execution policy.
+
+## P24 · Synthetic two-file review
+
+Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semantic retrieval and static QA. Preserve the P23 profile. No customer writes or external inference. Independent administrative custody and Gate B remain unproven. Production NO-GO. See integration/p24/README.md.

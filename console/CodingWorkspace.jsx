@@ -97,6 +97,48 @@ function Events({ base, request, revision }) {
     </div>
   );
 }
+function Evaluation({ p }) {
+  const [all, show] = useState(false);
+  const deltas = p.rows.filter((row) => row[3] !== row[4]);
+  return (
+    <div className="cw-card">
+      <div className="cw-head">
+        <ShieldCheck size={16} />
+        Independent static QA<small>{p.rows.length} comparisons</small>
+      </div>
+      <div className="nn-metrics">
+        {[
+          [p.report.changes.length, "Files verified"],
+          [deltas.length, "Intended changes"],
+          [p.rows.length - deltas.length, "Preserved"],
+        ].map(([value, label]) => (
+          <div key={label}>
+            <strong>{value}</strong>
+            <small>{label}</small>
+          </div>
+        ))}
+      </div>
+      <div className="cw-table nn-cases">
+        {[
+          ["Module", "Plan", "Region", "Before", "After"],
+          ...(all ? p.rows : deltas),
+        ].map((row, i) => (
+          <div key={i} className={i && row[3] !== row[4] ? "cw-add" : ""}>
+            {row.map((v, j) => (
+              <span key={j}>{v}</span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="cw-parent">
+        No candidate execution
+        <button onClick={() => show(!all)}>
+          {all ? "Only changes" : "All 40 cases"}
+        </button>
+      </div>
+    </div>
+  );
+}
 function Review({ p, base, request, reload, allowed }) {
   const [action, pick] = useState(""),
     [note, edit] = useState(""),
@@ -146,14 +188,31 @@ function Review({ p, base, request, reload, allowed }) {
                   aria-pressed={action === key}
                   onClick={() => {
                     pick(key);
-                    edit(key === "revise" ? p.templates[0] : "");
+                    edit(
+                      key === "revise" && !p.report.model ? p.templates[0] : "",
+                    );
                   }}
                 >
                   {title}
                 </button>
               ))}
             </div>
-            {action === "revise" ? (
+            {action === "revise" && p.report.model ? (
+              <>
+                <textarea
+                  rows={3}
+                  aria-label="Revision instruction"
+                  placeholder="Ask to check the location before the plan"
+                  value={note}
+                  maxLength={250}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                <small>
+                  One revision · Change check order in both rules. Eligibility
+                  stays fixed.
+                </small>
+              </>
+            ) : action === "revise" ? (
               <select
                 aria-label="Revision instruction"
                 value={note}
@@ -239,8 +298,8 @@ export default function CodingWorkspace({
   }, [base, query, p.receipt]);
   if (clock >= p.expires)
     return <p role="alert">This proposal has expired. Refresh the mission.</p>;
-  const c = r?.changes[0],
-    prior = compare && p.previous,
+  const c = r?.changes.find((x) => x.file === file) || r?.changes[0],
+    prior = compare && (p.previous_files?.[file] || p.previous),
     files = hits || Object.keys(r?.index || {}).map((path) => ({ path })),
     evidence = view === "evidence";
   return (
@@ -253,6 +312,16 @@ export default function CodingWorkspace({
           Shadow only
         </small>
       </div>
+      {r?.model && (
+        <div className="nn-banner">
+          <span>Local neural decoder</span>
+          <small>
+            {r.changes.length} files changed · {r.micros.toLocaleString()} µs
+            inference and scope checks
+          </small>
+          <small>Model {r.model.slice(0, 10)}</small>
+        </div>
+      )}
       <div className="cw-grid">
         <div>
           {!r ? (
@@ -293,7 +362,9 @@ export default function CodingWorkspace({
                   </div>
                 </div>
               )}
-              {evidence ? (
+              {evidence && r.model ? (
+                <Evaluation p={p} />
+              ) : evidence ? (
                 <div className="cw-card">
                   <div className="cw-head">
                     <ShieldCheck size={16} />
@@ -354,11 +425,16 @@ export default function CodingWorkspace({
                     <Source title="Committed source" text={r.sources[file]} />
                   )}
                   <div className="cw-pad">
-                    {r.references.map((x) => (
-                      <span key={x.line}>
-                        {x.caller}:{x.line} → {x.definition} · {x.symbol}
-                      </span>
-                    ))}
+                    {r.references
+                      .filter((x) => x.definition === file || x.caller === file)
+                      .map((x) => (
+                        <span
+                          style={{ display: "block" }}
+                          key={x.definition + x.line}
+                        >
+                          {x.caller}:{x.line} → {x.definition} · {x.symbol}
+                        </span>
+                      ))}
                   </div>
                 </div>
               )}
@@ -371,7 +447,9 @@ export default function CodingWorkspace({
                   {[
                     ["Receipt", p.receipt],
                     ["Parent", p.parent],
-                    ["Candidate", c.candidate],
+                    ...(r.model
+                      ? r.changes.map((item) => [item.file, item.candidate])
+                      : [["Candidate", c.candidate]]),
                   ]
                     .filter((x) => x[1])
                     .map(([k, v]) => (

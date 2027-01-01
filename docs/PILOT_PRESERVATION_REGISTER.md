@@ -110,3 +110,7 @@ P21 retains Nexus 8ac7f1f and consumes Workflo 36ce7e1. [Reproduction](../integr
 P22 adds a separate opt-in shipping lab over cb5db3c with Workflo 133d5fc. [Runbook](../integration/p22/README.md). Preserve previous rehearsal modes.
 
 P23 preserves 26dba15 with Workflo cd2e695. [Local revision workflow](../integration/p23/README.md) requires explicit development mode.
+
+## P24 · Synthetic two-file review
+
+Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semantic retrieval and static QA. Preserve the P23 profile. No customer writes or external inference. Independent administrative custody and Gate B remain unproven. Production NO-GO. See integration/p24/README.md.

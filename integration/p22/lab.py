@@ -27,6 +27,9 @@ CASES = [
 
 
 class Lab:
+    intent = INTENT
+    profile = "synthetic/dispatch"
+
     def __init__(self, home, repo, local_scope=None):
         if os.geteuid() == 0 or home.stat().st_mode & 0o077:
             raise PermissionError("private development home required")
@@ -57,7 +60,7 @@ class Lab:
     def submit(self, config, m):
         if (
             not config.enabled
-            or m["intent"] != INTENT
+            or m["intent"] != self.intent
             or m["revoked"]
             or m["state"] == "cancelled"
         ):
@@ -131,7 +134,7 @@ class Lab:
         pass
 
     def _inspect(self, config, m, decision, *, child=None):
-        if m["intent"] != INTENT:
+        if m["intent"] != self.intent:
             return None
         blocked = {"state": "unavailable", "execution_allowed": False}
         if m["revoked"] or m["state"] == "cancelled" or not config.enabled:
@@ -162,6 +165,7 @@ class Lab:
                 or proposal["job"]
                 != {"scope": scope, "expires": deadline, "commit": self.commit}
                 or proposal["report"]["commit"] != self.commit
+                or proposal["report"]["root"] != self.profile
                 or qa
                 != {
                     "purpose": "static-qa.v1",

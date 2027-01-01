@@ -74,6 +74,10 @@ def rule(text):
 
 
 def check(body):
+    if body["report"].get("root") == "synthetic/benefits":
+        from integration.p24.oracle import check as verify_benefits
+
+        return verify_benefits(body)
     report = body["report"]
     if (
         report["files"] != FILES
