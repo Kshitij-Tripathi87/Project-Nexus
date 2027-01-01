@@ -1,0 +1,6 @@
+Initial inference worker: 83d6251
+7B resource configuration: 1a31b72
+Initial Nexus runner: c77ab2e
+Trusted dependencies fix (before first successful inference): c662f59
+7B wall-budget change: 1fb857f
+7B manifest revision: 13fb94bfda8c8cf22497dc57b78f391a9acb426a
