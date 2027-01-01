@@ -130,10 +130,15 @@ def audit(files, case, doc, expected_key):
 def run(root, folder, out):
     cases = json.loads((folder / "cases.json").read_text())
     pins = json.loads((folder / "worker-keys.json").read_text())
+    roster = json.loads((folder / "run-state.json").read_text())
+    if set(pins) != set(roster["completed"]):
+        raise ValueError("audit roster")
     key = Ed25519PrivateKey.generate()
     out.mkdir(mode=0o700, exist_ok=True)
     (out / "qa-public.hex").write_text(key.public_key().public_bytes_raw().hex() + "\n")
     for case in cases:
+        if case["id"] not in pins:
+            continue
         doc = json.loads((folder / (case["id"] + ".json")).read_text())
         try:
             body = audit(snapshot(root, case), case, doc, pins[case["id"]])

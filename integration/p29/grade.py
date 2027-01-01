@@ -1,4 +1,4 @@
-"""Reference scorer: all twenty signed predictions must exist before grading."""
+"""Reference scorer: sealed run roster, explicit not-run cases, no inferred success."""
 
 import difflib
 import json
@@ -16,6 +16,20 @@ def grade(root, folder, qa_folder):
     cases = json.loads((folder / "cases.json").read_text())
     refs = json.loads((folder / "withheld.json").read_text())
     keys = json.loads((folder / "worker-keys.json").read_text())
+    roster = json.loads((folder / "run-state.json").read_text())
+    not_run = roster["not_run"]
+    retrieval = {
+        r["id"]: r
+        for r in map(
+            json.loads, (folder / "retrieval-ab.jsonl").read_text().splitlines()
+        )
+    }
+    if (
+        set(keys) != set(roster["completed"])
+        or set(keys) & set(not_run)
+        or set(keys) | set(not_run) != {c["id"] for c in cases}
+    ):
+        raise ValueError("incomplete sealed roster")
     if len(cases) != 20 or len(refs) != 20 or set(refs) != {c["id"] for c in cases}:
         raise ValueError("cohort")
     qakey = (qa_folder / "qa-public.hex").read_text().strip()
@@ -25,6 +39,13 @@ def grade(root, folder, qa_folder):
     sealed = []
     for case in cases:
         cid = case["id"]
+        if cid in not_run:
+            if (folder / (cid + ".json")).exists() or (
+                qa_folder / (cid + ".json")
+            ).exists():
+                raise ValueError("not-run case has receipt")
+            sealed.append((case, None, None))
+            continue
         doc = json.loads((folder / (cid + ".json")).read_text())
         q = json.loads((qa_folder / (cid + ".json")).read_text())
         verifier.verify(bytes.fromhex(q["signature"]), encode(q["body"]).encode())
@@ -44,16 +65,24 @@ def grade(root, folder, qa_folder):
         old = snapshot(root, case)
         target = snapshot(root, {**case, "base": ref})
         expected = {p: v for p, v in target.items() if old.get(p) != v}
-        body = doc["body"]
-        checked = q["body"]
-        if checked["static"] != "FAIL" and checked != audit(
-            old, case, doc, keys[case["id"]]
-        ):
-            raise ValueError("independent audit mismatch")
-        if body.get("snapshot") != digest(old):
-            raise ValueError("snapshot")
-        ranked = body.get("ranked", [])
-        selected = [r for r in ranked if r["id"] in body.get("selected", [])]
+        if doc is None:
+            if retrieval[cid]["snapshot"] != digest(old):
+                raise ValueError("retrieval snapshot")
+            body = {"outcome": "NOT_RUN", "profile": "not_run"}
+            checked = {"static": "NOT_RUN", "behavioral": "BLOCKED_GATE_B"}
+            ranked = retrieval[cid]["p29"]
+            selected = []
+        else:
+            body = doc["body"]
+            checked = q["body"]
+            if checked["static"] != "FAIL" and checked != audit(
+                old, case, doc, keys[case["id"]]
+            ):
+                raise ValueError("independent audit mismatch")
+            if body.get("snapshot") != digest(old):
+                raise ValueError("snapshot")
+            ranked = body.get("ranked", [])
+            selected = [r for r in ranked if r["id"] in body.get("selected", [])]
         required = {}
         for path, desired in expected.items():
             spans = set()
@@ -91,8 +120,9 @@ def grade(root, folder, qa_folder):
                     "id": cid,
                     "model": case["model"],
                     "ref": ref,
-                    "receipt": digest(doc),
-                    "qa_receipt": digest(q),
+                    "receipt": digest(doc) if doc else None,
+                    "qa_receipt": digest(q) if q else None,
+                    "profile": body.get("profile", "full"),
                     "top_file": bool(ranked and ranked[0]["path"] in expected),
                     "retrieved_file": any(r["path"] in expected for r in ranked),
                     "pool_coverage": complete(ranked),
