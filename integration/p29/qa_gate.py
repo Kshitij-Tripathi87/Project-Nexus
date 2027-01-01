@@ -5,6 +5,7 @@ authenticated by the operator. Receipt consistency is not release authority.
 """
 
 import hashlib
+import re
 from datetime import datetime
 from xml.etree import ElementTree as ET
 
@@ -62,9 +63,16 @@ def verify_pair(
     }:
         raise ValueError("signed independent audit required")
     audited = audit_receipt["body"]
-    key = pins["static_qa_key"]
-    if key in {pins["release_key"], pins["proposal_key"]}:
-        raise ValueError("audit key is not independent")
+    # Identity separation compares canonical public-key material, not raw
+    # untrusted spellings (bytes.fromhex also accepts uppercase and spaces).
+    keys = [pins[name] for name in ("static_qa_key", "release_key", "proposal_key")]
+    if any(
+        not isinstance(k, str) or not re.fullmatch(r"[0-9a-f]{64}", k) for k in keys
+    ):
+        raise ValueError("canonical authority key required")
+    if len(set(keys)) != len(keys):
+        raise ValueError("distinct authority keys required")
+    key = keys[0]
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
         bytes.fromhex(audit_receipt["signature"]), encode(audited).encode()
     )
@@ -72,6 +80,7 @@ def verify_pair(
         audited["static"] != "PASS"
         or audited["behavioral"] != "BLOCKED_GATE_B"
         or audited["execution_allowed"] is not False
+        or audited.get("mode") != "shadow"
     ):
         raise ValueError("unverified candidate")
     before = Expectations.model_validate(pins["before"])
@@ -80,7 +89,7 @@ def verify_pair(
         before.host != after.host
         or before.host == pins["proposal_host"]
         or before.public_hex != after.public_hex
-        or before.public_hex in {pins["release_key"], pins["proposal_key"]}
+        or before.public_hex in set(keys)
         or before.signer_id != after.signer_id
         or before.signer_id == pins["proposal_signer"]
         or before.organization_id != after.organization_id
@@ -92,6 +101,8 @@ def verify_pair(
         )
     ):
         raise ValueError("QA authority separation")
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError("aware observation time required")
     gate = parse(gate_raw.decode())
     signature = bytes.fromhex(gate.pop("signature"))
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(pins["release_key"])).verify(

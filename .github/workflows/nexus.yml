@@ -29,6 +29,17 @@ jobs:
         run: python -m pytest -q integration/p28/test_receipts.py
       - name: Verify archived P29 evaluation and QA evidence
         run: python -m pytest -q integration/p29/test_evidence.py
+      - name: Check out pinned Workflo schema and adaptive context
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: Kshitij-Tripathi87/workflo
+          ref: 2b96dcd6a849dd86e36520f411be565f20db5708
+          path: .qualified-workflo
+          persist-credentials: false
+      - name: Verify P30 context evidence and QA authority separation
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.qualified-workflo/worker/src:${{ github.workspace }}/.qualified-workflo/packages/workflo-schema/src:${{ github.workspace }}
+        run: python -m pytest -q integration/p30/test_context_evidence.py integration/p30/test_qa_authority.py integration/p29/test_independent.py integration/test_isolation.py
       - name: Exercise PostgreSQL saga and restore with simulated engine responses
         run: |
           export PG_BIN="$(pg_config --bindir)"
