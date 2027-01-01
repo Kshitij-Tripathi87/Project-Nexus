@@ -54,8 +54,20 @@ def report_results(raw, tests, failing, failure_messages=None):
 
 
 def verify_pair(
-    audited, gate_raw, before_raw, after_raw, before_xml, after_xml, pins, now
+    audit_receipt, gate_raw, before_raw, after_raw, before_xml, after_xml, pins, now
 ):
+    if not isinstance(audit_receipt, dict) or set(audit_receipt) != {
+        "body",
+        "signature",
+    }:
+        raise ValueError("signed independent audit required")
+    audited = audit_receipt["body"]
+    key = pins["static_qa_key"]
+    if key in {pins["release_key"], pins["proposal_key"]}:
+        raise ValueError("audit key is not independent")
+    Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
+        bytes.fromhex(audit_receipt["signature"]), encode(audited).encode()
+    )
     if (
         audited["static"] != "PASS"
         or audited["behavioral"] != "BLOCKED_GATE_B"
