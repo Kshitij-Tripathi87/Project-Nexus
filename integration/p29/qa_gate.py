@@ -5,6 +5,7 @@ authenticated by the operator. Receipt consistency is not release authority.
 """
 
 import hashlib
+from datetime import datetime
 from xml.etree import ElementTree as ET
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -15,7 +16,7 @@ from nexus.canonical import digest, encode
 from nexus.isolation import Expectations, inspect_receipt
 
 
-def report_results(raw, tests, failing):
+def report_results(raw, tests, failing, failure_messages=None):
     if not raw or len(raw) > 1_100_000 or b"<!" in raw or b"\0" in raw:
         raise ValueError("invalid JUnit")
     root = ET.fromstring(raw.decode())
@@ -41,6 +42,12 @@ def report_results(raw, tests, failing):
         if test_id in failing:
             if len(test) != 1 or test[0].tag != "failure" or not test[0].get("message"):
                 raise ValueError("expected baseline defect")
+            if (
+                failure_messages is not None
+                and hashlib.sha256(test[0].get("message").encode()).hexdigest()
+                != failure_messages[test_id]
+            ):
+                raise ValueError("different baseline assertion")
         elif len(test):
             raise ValueError("unexpected outcome")
     return seen
@@ -111,7 +118,9 @@ def verify_pair(
         or len(failing) != len(pins["failing"])
     ):
         raise ValueError("suite must reproduce at least one unique defect")
-    report_results(before_xml, tests, failing)
+    if set(pins["failure_messages"]) != failing:
+        raise ValueError("expected assertion bindings")
+    report_results(before_xml, tests, failing, pins["failure_messages"])
     report_results(after_xml, tests, set())
     previous = None
     for label, expected, document, report, snapshot, verdict in (
@@ -138,9 +147,12 @@ def verify_pair(
         record = decode_dsse_payload(
             SignedReceiptV5.model_validate(parse(document.decode())).envelope
         )
-        if previous is not None and record.execution_started_at < previous:
+        if (
+            previous is not None
+            and datetime.fromisoformat(record.execution_started_at) < previous
+        ):
             raise ValueError("QA chronology")
-        previous = record.issued_at
+        previous = datetime.fromisoformat(record.issued_at)
     return {
         "receipt_consistency": "pass",
         "behavioral": "verified_report_pair",
