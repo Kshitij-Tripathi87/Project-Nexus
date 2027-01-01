@@ -6,6 +6,7 @@ import os
 import queue
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import threading
 import time
@@ -28,12 +29,15 @@ def signed(body, key):
 
 
 def session(runtime, weights, size, logs):
-    worker = Path(os.environ["WORKFLO_ROOT"]).resolve() / "worker/src"
+    root = Path(os.environ["WORKFLO_ROOT"]).resolve()
+    worker = root / "worker/src"
+    schema = root / "packages/workflo-schema/src"
+    dependencies = sysconfig.get_path("purelib")
     cmd = [
         str(runtime.absolute()),
         "-IB",
         "-c",
-        f"import sys,runpy;sys.path.insert(0,{str(worker)!r});runpy.run_module('workflo_worker_host.repair_model',run_name='__main__')",
+        f"import sys,runpy;sys.path[:0]=[{str(worker)!r},{str(schema)!r}];sys.path.append({dependencies!r});runpy.run_module('workflo_worker_host.repair_model',run_name='__main__')",
         str(weights.resolve()),
         size,
     ]
