@@ -75,11 +75,8 @@ class Lab:
             deadline,
         )
 
-    def handle(self, key, data):
-        job = parse(data.decode())
-        if key != digest(job["scope"]) or job["commit"] != self.commit:
-            raise ValueError("wrong assignment")
-        report = prepare(
+    def examine(self, key, job):
+        return prepare(
             self.repo,
             self.commit,
             "synthetic/dispatch",
@@ -88,6 +85,12 @@ class Lab:
             INTENT,
             self.gateway,
         )
+
+    def handle(self, key, data):
+        job = parse(data.decode())
+        if key != digest(job["scope"]) or job["commit"] != self.commit:
+            raise ValueError("wrong assignment")
+        report = self.examine(key, job)
         body = {"purpose": "shipping.static.v1", "job": job, "report": report}
         signer = Ed25519PrivateKey.from_private_bytes(
             (self.home / "proposer/key").read_bytes()
@@ -124,13 +127,16 @@ class Lab:
         ):
             return {"state": "unavailable", "execution_allowed": False}
 
-    def _inspect(self, config, m, decision):
+    def after_feedback(self, db, scope, review, deadline):
+        pass
+
+    def _inspect(self, config, m, decision, *, child=None):
         if m["intent"] != INTENT:
             return None
         blocked = {"state": "unavailable", "execution_allowed": False}
         if m["revoked"] or m["state"] == "cancelled" or not config.enabled:
             return blocked
-        scope = scope_of(config, m)
+        scope = child or scope_of(config, m)
         key = digest(scope)
         with self.q.transaction() as db:
             row = db.execute(
@@ -182,6 +188,8 @@ class Lab:
                 "SELECT receipt,actor,decision,note,recorded FROM reviews WHERE job=?",
                 (key,),
             ).fetchone()
+            if decision and review and review[0] == receipt and review[2] == "revise":
+                self.after_feedback(db, scope, review, deadline)
             if review and review[0] != receipt:
                 return blocked
             return {

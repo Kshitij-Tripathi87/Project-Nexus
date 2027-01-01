@@ -179,3 +179,5 @@ P20 remains NO-GO. [Engineering rehearsal](p20/README.md) uses pinned local pack
 P21 remains NO-GO. [Synthetic rehearsal](p21/README.md) grants no deployment, production QA or business action authority.
 
 P22 remains NO-GO. [Static lab](p22/README.md) runs on disposable data only, outside the customer control plane.
+
+P23 remains NO-GO. [Coding workspace](p23/README.md) requires detached synthetic mode, no engines and no execution policy.

@@ -27,8 +27,14 @@ async def exercise_lab(pool, config, c, reader):
     mission = await c.detail(mid)
     scope = digest(scope_of(config, mission))
     repo = Path.cwd()
-    Lab(home, repo).submit(config, mission)
-    lab = Lab(home, repo, local_scope=scope)
+    if os.getenv("NEXUS_P23") == "1":
+        from integration.p23.workspace import Workspace
+
+        profile = Workspace
+    else:
+        profile = Lab
+    profile(home, repo).submit(config, mission)
+    lab = profile(home, repo, local_scope=scope)
     expires = datetime.now(UTC) + timedelta(minutes=10)
 
     def reviewer(actor, until):
@@ -111,6 +117,22 @@ async def exercise_lab(pool, config, c, reader):
             print(
                 "Rejected reader, author, expired step-up, stale receipt and execution request."
             )
+            if profile != Lab:
+                from integration.p23.check import qualify
+
+                if not os.getenv("P22_INTERACTIVE"):
+                    await qualify(
+                        client,
+                        path,
+                        auth(token),
+                        url,
+                        token,
+                        body,
+                        lab,
+                        config,
+                        mission,
+                    )
+                    return
             if os.getenv("P22_INTERACTIVE") == "1":
                 from integration.p20.run import publish
 

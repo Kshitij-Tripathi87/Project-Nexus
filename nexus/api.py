@@ -677,6 +677,10 @@ def build_api(
             raise Problem(404, "MISSION_NOT_FOUND") from None
 
     if repair_lab is not None:
+        if hasattr(repair_lab,"events"):
+            from integration.p23.routes import install as install_streams
+            install_streams(api,prefix,identity,repair_lab,load,config,result,principal,bearer,Problem)
+
         @api.post(prefix + "/missions/{mid}/repair-feedback")
         async def lab_feedback(req: Request, mid: UUID, body: LabReview, g: Grant = identity):
             if not authorized(g) or not config.enabled:
