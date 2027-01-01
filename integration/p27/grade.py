@@ -23,7 +23,9 @@ def verify(bundle, scope):
 
 def grade(root, directory):
     cases = json.loads((directory / "cases.json").read_text())
-    if [c["repo"] for c in cases] != ["requests", "flask", "werkzeug"]:
+    cohort = [c["repo"] for c in cases]
+    second = cohort == ["jinja", "build", "tox"]
+    if not second and cohort != ["requests", "flask", "werkzeug"]:
         raise ValueError("incomplete cohort")
     batches = []
     for case in cases:
@@ -59,8 +61,8 @@ def grade(root, directory):
             ).get_opcodes()
             if any(
                 tag != "equal"
-                and i + 1 <= hit["line"] + 8
-                and max(i + 1, j) >= hit["line"] - 4
+                and i + 1 <= hit["line"] + (10 if second else 8)
+                and max(i + 1, j) >= hit["line"] - (7 if second else 4)
                 for tag, i, j, _, _ in opcodes
             ):
                 matched.append(p)

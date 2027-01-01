@@ -15,7 +15,9 @@ def git(repo, *args):
 
 def select(root, name):
     repo = root / name
-    prefix = f"src/{name}/"
+    prefix = {"jinja": "src/jinja2/", "tomlkit": "tomlkit/", "httpx": "httpx/"}.get(
+        name, f"src/{name}/"
+    )
     for row in git(
         repo,
         "log",
@@ -62,7 +64,11 @@ if __name__ == "__main__":
     root = Path(sys.argv[1])
     public = []
     refs = {}
-    for name in ("requests", "flask", "werkzeug"):
+    for name in (
+        ("requests", "flask", "werkzeug")
+        if len(sys.argv) == 2
+        else ("jinja", "build", "tox")
+    ):
         case, refs[name] = select(root, name)
         public.append(case)
     (root / "cases.json").write_text(json.dumps(public))
