@@ -1,3 +1,4 @@
+import Diagnosis from "./Diagnosis";
 import HistoryRepair from "./HistoryRepair";
 import CodingWorkspace from "./CodingWorkspace";
 import RepairLab from "./RepairLab";
@@ -535,7 +536,7 @@ export default function Incident({
           </button>
         ))}
       </nav>
-      {m.repair_lab && ["overview", "investigation", "evidence"].includes(view) && (m.repair_lab.profile==="history" ? <HistoryRepair key={m.mission_id} {...{m,me,request,reload}} /> : m.repair_lab.revision ? <CodingWorkspace key={m.mission_id} {...{m,me,request,reload,clock,view}} /> : <RepairLab key={m.mission_id} {...{m,me,request,reload,clock,view}} />)}
+      {m.repair_lab && ["overview", "investigation", "evidence"].includes(view) && (m.repair_lab.profile==="diagnosis" ? <Diagnosis key={m.mission_id} {...{m,me,request,reload}} /> : m.repair_lab.profile==="history" ? <HistoryRepair key={m.mission_id} {...{m,me,request,reload}} /> : m.repair_lab.revision ? <CodingWorkspace key={m.mission_id} {...{m,me,request,reload,clock,view}} /> : <RepairLab key={m.mission_id} {...{m,me,request,reload,clock,view}} />)}
       {view === "evidence" && m.proposal_proof?.graph &&
       clock < m.proposal_proof.expires * 1000 ? (
         <Lineage proof={m.proposal_proof} />

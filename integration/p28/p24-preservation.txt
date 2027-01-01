@@ -1,0 +1,16 @@
+waiting for server to start.... done
+server started
+12 concurrent clients, one spend. Reconnect, replay, tenant, downgrade and key revocation checks passed.
+waiting for server to shut down.... done
+server stopped
+waiting for server to start.... done
+server started
+PostgreSQL restart retained one spend and one outstanding revoked grant
+Authenticated Chromium: embedding search, two files, diff, revision, QA, desktop and mobile stream passed
+Background worker resumed persisted job. Three files indexed, 40 static QA cases, release QA still unproven.
+Rejected reader, author, expired step-up, stale receipt and execution request.
+In-domain retrieval: 6/6 top hits, 2/2 compound hits, unknown query empty.
+Local neural inference: 2 changed files, 2 signed proposals, 16 events. 40/40 static pairs on each proposal, 2 intended changes and 38 preserved. Stale feedback denied.
+Independent static oracle refused incomplete set, hash mismatch, out-of-scope edit and incorrect outcome.
+waiting for server to shut down.... done
+server stopped

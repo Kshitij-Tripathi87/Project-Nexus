@@ -91,3 +91,7 @@ This is a standalone React and SQLite exercise for evaluating the interaction de
 
 Run `npm test` for transition tests. After building, run `npx playwright install chromium` or point CHROME_PATH at an installed Chromium executable, then run `npm run smoke`. The browser check uses an in-memory database on port 4273 and writes smoke.png.
 
+
+## P28 offline research increment
+
+See [P28 qualification](integration/p28/README.md) for the twenty-case historical cohort, signed receipts, reference scores, model pins and reproduction steps. Hybrid function retrieval and the indexed statement protocol are opt-in CLI experiments. They do not activate autonomous execution or replace the existing authenticated console. P28 has not qualified repair accuracy, independent behavioral QA or production isolation. Keep shadow mode and production NO-GO.
