@@ -64,7 +64,7 @@ def grade(root, folder, qa_folder):
                     spans.update(range(a + 1, max(a + 1, b) + 1))
             required[path] = spans
 
-        def complete(contexts):
+        def complete(contexts, required=required):
             return bool(required) and all(
                 lines
                 <= {
