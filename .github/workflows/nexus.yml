@@ -25,6 +25,8 @@ jobs:
         run: python -m pytest -q tests
       - name: Check contracts and dispatch rules
         run: python -m pytest -q integration/test_dispatch.py integration/test_p1.py integration/test_observe.py integration/test_audit.py integration/test_assessment.py
+      - name: Verify archived P28 receipts and reject altered permissions
+        run: python -m pytest -q integration/p28/test_receipts.py
       - name: Exercise PostgreSQL saga and restore with simulated engine responses
         run: |
           export PG_BIN="$(pg_config --bindir)"

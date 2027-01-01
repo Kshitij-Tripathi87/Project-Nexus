@@ -11,10 +11,14 @@ from integration.p27.prepare import git, snapshot
 from nexus.canonical import digest, encode
 
 
-def grade(root, folder):
+def grade(root, folder, *, expected_count=20):
     cases = json.loads((folder / "cases.json").read_text())
     refs = json.loads((folder / "withheld.json").read_text())
-    if len(cases) != 20 or len(refs) != 20:
+    if (
+        len(cases) != expected_count
+        or len(refs) != expected_count
+        or {c["id"] for c in cases} != set(refs)
+    ):
         raise ValueError("cohort")
     verified = []
     for case in cases:
@@ -100,4 +104,8 @@ def grade(root, folder):
 
 
 if __name__ == "__main__":
-    grade(Path(sys.argv[1]), Path(sys.argv[2]))
+    grade(
+        Path(sys.argv[1]),
+        Path(sys.argv[2]),
+        expected_count=int(sys.argv[3]) if len(sys.argv) == 4 else 20,
+    )

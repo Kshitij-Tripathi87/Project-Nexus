@@ -26,7 +26,7 @@ Use the P27 setup: full public Git clones named requests, flask, werkzeug, jinja
 
 Use the exact frozen Workflo/Nexus revisions recorded in the evidence when reproducing the primary run. Keep the reference manifest outside inference input. No reference-based editing or retries count as blind. From Nexus root:
 
-\`\`\`sh
+```sh
 set -eu
 umask 077
 export PYTHONPATH="$WORKFLO_ROOT/worker/src:$WORKFLO_ROOT/packages/workflo-schema/src:$PWD"
@@ -35,7 +35,7 @@ python -m integration.p28.run "$CASE_ROOT" "$SMALL_ROOT" "$OUTPUT" 1.5B
 python -m integration.p28.run "$CASE_ROOT" "$LARGE_ROOT" "$OUTPUT" 3B
 # On a separate scoring process after sealing predictions, copy cases/withheld to output.
 python -m integration.p28.grade "$CASE_ROOT" integration/p28/evidence/initial
-\`\`\`
+```
 
 ## Gates
 
@@ -56,6 +56,23 @@ Production NO-GO. Gate B, customer authorization, independent behavioral QA, ind
 | Rejected by patch validator | 5 | 0 | 5 |
 | Blocked or timed out | 5 | 10 | 15 |
 
-All 20 primary receipts were committed locally and published to the Nexus feature branch (remote commit 2b0b39ad02f2cab29a13c8b7ec7d7665cd10e22d82d6bd5950252e24aacaf95a) **before** opening reference diffs. The score file is a deterministic offline comparison, not executed package tests. Five returned responses made ten inference calls. Three failed edit-count checks and two failed exact-anchor validation. Source localization is encouraging, but useful repair accuracy remains unproven: P27's top-file result was 2/6 on a different cohort, so this is not a controlled improvement estimate. Five primary cases timed out or exited in the 1.5B group, ten larger-model cases exited. A concurrent larger-model smoke attempt was killed; two sequentially scheduled original-protocol infrastructure retries also timed out. All such failures remain in the denominator. The larger-model weights were digest-verified and the smoke reached a model-selection call, but this does not qualify a successful historical 3B response.
+All 20 primary receipts were committed locally and published to the Nexus feature branch (remote commit 2b0b39ad02f2cab29a13c8b7ec7d7665cd10e22d82d6bd5950252e24aacaf95a) **before** opening reference diffs. The score file is a deterministic offline comparison, not executed package tests. Five returned responses made ten inference calls. Three failed edit-count checks and two failed exact-anchor validation. Source localization is encouraging, but useful repair accuracy remains unproven: P27's top-file result was 2/6 on a different cohort, so this is not a controlled improvement estimate. Five primary cases timed out or exited in the 1.5B group, ten larger-model cases exited. A concurrent larger-model smoke attempt was killed; two completed original-protocol infrastructure retries also timed out. All such failures remain in the denominator. The larger-model weights were digest-verified and the smoke reached a model-selection call, but this does not qualify a successful historical 3B response.
 
 The benchmark is **FAIL / PARTIAL**: 20 historical cases attempted and scored for retrieval; only 5 completed model responses; no exact validated repair. No behavioral QA. For P29, qualify one model on a suitable hardware runner first, add module-level declarations and imports to the retrievable spans, measure reranking against a frozen cohort, use indexed edits with small context budgets, and require an isolated independent test of every proposed repair. Do not expand agent autonomy to compensate for a poor model.
+
+## Indexed follow-up and failure analysis
+
+Two blocked 3B cases (Requests-2 and Flask-1) were preselected before references opened, using the post-freeze indexed protocol. The diagnostic code and cases were fixed before the primary scoring and no change was made during execution. Primary references were opened while this separate diagnostic continued, so report this as a follow-up, not a fresh independent blind batch.
+
+| Case | Actual inference | Selected full reference span | Validator | Exact repair |
+|---|---|---|---|---|
+| Requests-2 | Two real 3B calls | No | Valid proposal in wrong file | No |
+| Flask-1 | Two real 3B calls | Yes | Rejected invalid Python syntax | No |
+
+Both 3B diagnostics returned real responses with signed token and response-digest records. The compact protocol resolved the process-completion bottleneck for these two cases, but did not produce a correct fix. No historical patch was executed. The original twenty-case score stays unchanged.
+
+Post-score AST analysis shows five of twenty defects have at least one changed span outside any function, and six more are representable by functions but missed by the shortlist. The other nine had complete available shortlist coverage. Fix module/class/declaration retrieval first; then rerank using dependency links and progressively expand only missing areas. Add a parser-constrained edit decoder and independent regression tests on a qualified runner. Use a fresh blind cohort after changing the algorithm.
+
+Local validation: 28 focused Workflo tests, two Nexus evidence tests, two Node tests, both web builds, real local PostgreSQL/Chromium P24 preservation journey (record matches prior qualification), reproducible twenty-case offline scoring, and signature tamper rejection for all primary receipts. Existing CI has simulated-engine steps; do not conflate it with these separate local runs or with hardware qualification. No frontend redesign was made in P28.
+
+Reproduce diagnostic scores using `python -m integration.p28.grade "$CASE_ROOT" integration/p28/evidence/indexed 2`. Reproduce coverage analysis with `python -m integration.p28.analyze "$CASE_ROOT" integration/p28/evidence/initial`.
