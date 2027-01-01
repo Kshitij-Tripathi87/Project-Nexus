@@ -73,6 +73,13 @@ async def run():
             scope.project,
             scope.environment,
         )
+    if os.getenv("P26_ROOT") and os.getenv("NEXUS_P26_HOME"):
+        from integration.p26.journey import exercise
+        try:
+            await exercise(pool, config, c, token)
+        finally:
+            await pool.close()
+        return
     if os.getenv("NEXUS_P22_HOME"):
         from integration.p22.journey import exercise_lab
         try:

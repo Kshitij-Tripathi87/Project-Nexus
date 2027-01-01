@@ -677,6 +677,20 @@ def build_api(
             raise Problem(404, "MISSION_NOT_FOUND") from None
 
     if repair_lab is not None:
+        if hasattr(repair_lab, "start_history"):
+            @api.post(prefix + "/missions/{mid}/historical-repair")
+            async def historical_repair(req: Request, mid: UUID, g: Grant = identity):
+                if not authorized(g) or not config.enabled:
+                    raise Problem(403, "REVIEWER_REQUIRED")
+                if (await req.body()).strip() != b"{}" or req.query_params:
+                    raise Problem(422, "NO_OVERRIDES")
+                mission = await load(mid, g)
+                if not mission["events"] or str(mission["events"][0]["actor"]) == str(g.actor):
+                    raise Problem(403, "SEPARATE_REVIEWER_REQUIRED")
+                if not repair_lab.start_history(config, mission, str(g.actor)):
+                    raise Problem(409, "SCOPE_MISMATCH")
+                return result(req, {"execution_allowed": False})
+
         if hasattr(repair_lab,"events"):
             from integration.p23.routes import install as install_streams
             install_streams(api,prefix,identity,repair_lab,load,config,result,principal,bearer,Problem)
