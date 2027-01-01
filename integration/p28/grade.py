@@ -23,7 +23,11 @@ def grade(root, folder):
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(doc["public"])).verify(
             bytes.fromhex(doc["signature"]), encode(body).encode()
         )
-        if body["case"] != case or body["execution_allowed"] is not False:
+        if (
+            body["case"] != case
+            or body.get("mode") != "shadow"
+            or body["execution_allowed"] is not False
+        ):
             raise ValueError("scope")
         verified.append((case, body, digest(doc)))
     for case, b, receipt in verified:
@@ -38,6 +42,7 @@ def grade(root, folder):
         ranked = b.get("ranked", [])
         selected = [r for r in ranked if r["id"] in b.get("selected", [])]
         correct = []
+        pool_correct = []
         for p, target in expected.items():
             delta = [
                 (i + 1, max(i + 1, j))
@@ -54,6 +59,13 @@ def grade(root, folder):
                 for a, z in delta
             ):
                 correct.append(p)
+            if all(
+                any(
+                    r["path"] == p and r["start"] <= a and r["end"] >= z for r in ranked
+                )
+                for a, z in delta
+            ):
+                pool_correct.append(p)
         patches = {}
         for p in b.get("patch", []):
             lines = old[p["path"]].split("\n")
@@ -74,6 +86,9 @@ def grade(root, folder):
                     "ref": ref,
                     "receipt": receipt,
                     "top_file": bool(ranked and ranked[0]["path"] in expected),
+                    "retrieved_file": any(r["path"] in expected for r in ranked),
+                    "pool_coverage": bool(expected)
+                    and set(pool_correct) == set(expected),
                     "selected_file": any(r["path"] in expected for r in selected),
                     "coverage": bool(expected) and set(correct) == set(expected),
                     "exact": bool(expected) and patches == expected,

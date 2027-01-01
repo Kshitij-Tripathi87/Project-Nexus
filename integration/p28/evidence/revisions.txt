@@ -1,0 +1,6 @@
+Workflo frozen local: 2e34424
+Workflo frozen GitHub: 62c0f64079cdba4e461cb1249c1833afbdcf64c5
+Nexus frozen local: cb5d3b1
+Nexus frozen GitHub: e3210057b4c40e25329630b29159456046cd1796bdf451ddf3d979a393a747c8
+Indexed Workflo local: c119249
+Indexed Workflo GitHub: ff4f802c6695fd44e2b9ba8fd3f5d4d7d570bb72
