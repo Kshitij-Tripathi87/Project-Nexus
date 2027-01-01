@@ -1,0 +1,1 @@
+7B initial startup: NumPy 297 MiB allocation rejected under 8 GiB address-space cap. Weight digest matched. This was a real process failure, not a model response. Only resources adjusted before retry (9 GiB virtual cap, 128-token batch); prompts frozen.
