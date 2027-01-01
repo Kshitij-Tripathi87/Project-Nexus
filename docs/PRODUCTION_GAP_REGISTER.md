@@ -147,3 +147,7 @@ Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semanti
 ## P25 · Offline model qualification
 
 Workflo d1b51f2 and Nexus integration/p25 add an opt-in CLI with four seeded method completions and two signed reference evaluations. P24 web routing unchanged. No target execution or external inference. Gate B, independent custody and package-level tests outstanding. Production NO-GO. See integration/p25/README.md.
+
+## P26 · Historical console lab
+
+Workflo e9d1e3f and integration/p26 add opt-in, local shadow repairs for two historical cases. Signed static comparison only, with a narrowed Click reference. Preserve P25. Gate B, independent custody, package execution and recovery remain open. Production NO-GO.

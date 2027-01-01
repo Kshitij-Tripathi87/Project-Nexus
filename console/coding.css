@@ -332,3 +332,41 @@
     min-width: 455px;
   }
 }
+.hist pre {
+  margin: 0;
+  padding: 9px 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #62cfa5;
+  background: #19865c1c;
+  font:
+    12px/1.65 ui-monospace,
+    monospace;
+}
+.hist pre.old {
+  color: #e98a90;
+  background: #b946521c;
+}
+.hist code,
+.hist .cw-pad {
+  overflow-wrap: anywhere;
+}
+.hist .cw-parent small {
+  margin-left: auto;
+}
+.hist progress {
+  width: 100%;
+  accent-color: var(--nx-accent);
+}
+.hist .cw-files button[aria-pressed="true"],
+.hist .cw-pad button {
+  color: var(--nx-bg);
+  background: var(--nx-accent);
+}
+.hist .cw-top {
+  flex-wrap: wrap;
+}
+.hist summary {
+  cursor: pointer;
+  color: var(--nx-accent);
+}
