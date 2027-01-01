@@ -1,0 +1,255 @@
+.er {
+  margin: 20px 0;
+  color: var(--nx-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.er-head,
+.er-bar,
+.er-note,
+.er-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.er-head {
+  color: var(--nx-sub);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.er .er-head h2 {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+  color: var(--nx-ink);
+  margin: 0 auto 0 0;
+}
+.er-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(292px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.er-grid > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.er-box {
+  background: var(--nx-panel);
+  border: 1px solid var(--nx-line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.er-bar {
+  padding: 0 16px;
+  height: 46px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--nx-line);
+}
+.er-bar svg,
+.er-role {
+  color: var(--nx-accent);
+}
+.er-bar small,
+.er-bar button {
+  margin-left: auto;
+  color: var(--nx-sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+.er-bar button {
+  background: transparent;
+  border: 1px solid var(--nx-line);
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.er-bar button:hover,
+.er summary:hover {
+  color: var(--nx-accent);
+}
+.er-bar .er-count {
+  color: var(--nx-good);
+}
+.er-bar em {
+  color: #ed8383;
+  font-style: normal;
+}
+.er-scroll {
+  overflow: auto;
+  max-height: 520px;
+  background: var(--nx-bg);
+  padding: 10px 0;
+}
+.er-scroll > div {
+  min-width: max-content;
+}
+.er-line {
+  display: grid;
+  grid-template-columns: 34px 34px 28px 1fr;
+  font:
+    12px/23px ui-monospace,
+    monospace;
+  white-space: pre;
+  padding-right: 12px;
+}
+.er-line i,
+.er-line strong {
+  text-align: center;
+  color: var(--nx-muted);
+  font-style: normal;
+}
+.er-line .er-source {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+.er-line[data-kind="+"] {
+  background: #32b88420;
+  color: var(--nx-good);
+}
+.er-line[data-kind="-"] {
+  background: #eb545423;
+  color: color-mix(in srgb, #ef5858 70%, var(--nx-ink));
+}
+.er-line strong {
+  color: inherit;
+}
+.er-row {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--nx-line);
+  font-size: 12px;
+}
+.er-row strong {
+  min-width: 76px;
+  font-weight: 500;
+}
+.er-row span,
+.er-event span,
+.er-receipt p {
+  color: var(--nx-sub);
+}
+.er-row .er-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.er-receipt {
+  padding: 13px 16px;
+  font-size: 12px;
+}
+.er summary {
+  cursor: pointer;
+}
+.er-receipt div {
+  text-transform: capitalize;
+  margin-top: 12px;
+}
+.er-receipt code {
+  display: block;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  color: var(--nx-sub);
+  font-size: 11px;
+}
+.er-note {
+  font-size: 12px;
+  color: var(--nx-sub);
+}
+.er-note svg {
+  flex: none;
+  color: var(--nx-warn);
+}
+.er-list {
+  padding: 0 18px 6px;
+}
+.er-role {
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  margin: 18px 0 12px;
+}
+.er-event {
+  position: relative;
+  margin-left: 7px;
+  padding: 0 0 14px 18px;
+  font-weight: 500;
+  border-left: 1px solid var(--nx-line);
+}
+.er-event:last-child,
+.er-event:has(+ .er-role) {
+  border-color: transparent;
+}
+.er-event svg {
+  position: absolute;
+  left: -8px;
+  top: 3px;
+  color: var(--nx-good);
+  background: var(--nx-panel);
+}
+.er-event time {
+  float: right;
+  color: var(--nx-muted);
+  font: 11px/19px monospace;
+}
+.er-event span {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  font-weight: 400;
+}
+@media (max-width: 1060px) {
+  .er-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .er-line {
+    grid-template-columns: 22px 22px 16px 1fr;
+    font-size: 11px;
+  }
+  .er-scroll > div {
+    min-width: 0;
+  }
+  .er-line .er-source {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .er-row {
+    padding: 10px;
+    gap: 5px;
+  }
+  .er-row strong {
+    min-width: 62px;
+  }
+  .er-head {
+    gap: 5px;
+  }
+  .er .er-head h2 {
+    font-size: 14px;
+  }
+}
+.er .er-count {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nx-app .er .er-box details {
+  background: none;
+  border: none;
+  margin: 0;
+}
+.nx-app .er .er-event details,
+.nx-app .er .er-box summary {
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+}
+.nx-app .er .er-line .er-source {
+  line-height: 23px;
+}
+.nx-app .er .er-receipt code {
+  white-space: normal;
+  word-break: break-all;
+}
