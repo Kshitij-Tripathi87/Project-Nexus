@@ -1,0 +1,6 @@
+367a1358570207d6462a789e3f39d96ed5375d0c438147b6dfea8a8013ae4ef1  ../w27/worker/src/workflo_worker_host/diagnose.py
+f794c8f8884df344faa44e5ffaee34d1ff717b814826cedfab50cc2aa603ed56  ../w27/worker/src/workflo_worker_host/patch_model.py
+8c8473618cd7b178b45ea853e0244ba48e2768dfc102d6f1bbe3819788270bb8  ../w27/worker/src/workflo_worker_host/durable.py
+cb6f6a136c257e131115b232243f09d109058c609c85b1231707b4a7d0efe311  ../w27/worker/src/workflo_worker_host/local_coder.py
+09c545a5d133b7ef695eae0dc9f66f798e2e11547d2588b77da69834cb990430  integration/p27/symbols.py
+9e3c18be984dc47e02be4497f368e8be0b7d180c7e47af32613052401a157222  integration/p27/worker.py

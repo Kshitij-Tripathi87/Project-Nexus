@@ -370,3 +370,38 @@
   cursor: pointer;
   color: var(--nx-accent);
 }
+.diag .cw-pad button:is(.location, .edge) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--nx-line);
+  border-radius: 0;
+  padding: 10px;
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+}
+.diag .location small {
+  display: block;
+  margin-top: 4px;
+}
+.diag .location code {
+  margin-left: auto;
+}
+.diag .cw-pad button.location:first-child {
+  margin-top: 12px;
+}
+.diag .cw-pad button.location[aria-pressed="true"],
+.diag .cw-pad button.edge:hover {
+  background: var(--nx-panel-2);
+}
+.diag .edge span,
+.diag .location b {
+  color: var(--nx-accent);
+}
+.diag .edge span {
+  min-width: 85px;
+}
