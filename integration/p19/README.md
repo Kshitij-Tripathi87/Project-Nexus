@@ -76,3 +76,29 @@ python -m integration.p19.independent_qa "$BUNDLE" --pins "$OPERATOR_PINS"
 Install the Workflo schema first. Supply every P18 input plus before.v5.json and after.v5.json. Add before_runner and after_runner expectations to the independently provisioned pins. Both QA executions must share a separately controlled QA worker and key, distinct from the coding host and its key, release signer and QA decision key. Require separate attempts, receipts and sandboxes. The snapshot digest is sha256: followed by the ZIP hash. Each QA worker must attest the canonical evidence manifest defined in independent_qa.py, including mission, tenant, grant, worker receipt digest, report, artifact, stage and suite. Both runs must be clean. The first must report fail and the second pass. The signed QA decision follows both receipts within the grant window. Match is offline consistency only.
 
 The development archive was rejected with exit 8. No real signed microVM pair was available to test positive acceptance. Producer integration, independent key custody, revocation and cross-host replay protection, hardware lifecycle and isolation review, and a newly generated change remain open. No authority for deployment, customer data access or repair is granted.
+
+## P19.1 through P19.6 · local development qualification
+
+Pinned Workflo [1bc0437](https://github.com/Kshitij-Tripathi87/workflo/commit/1bc0437e4316c8af100bc1ea4222e65a8c9b88a1). [Local test output](evidence/development.log.txt). The new layer supersedes the 50-file build above. Its 52 files produced identical tar SHA-256 b7bbc775f3e1fcf6a0a4f2cc90414df7099c6435eef15f260df7dcd0c1843f06 twice. The trusted scheduler needs the asyncpg extra. Do not put scheduler credentials in the guest.
+
+Run under an unprivileged Linux identity with Python 3.12, the Nexus integration dependencies, PostgreSQL binaries, Playwright and Chromium. Use full clones including the two historical synthetic commits. From the Nexus root:
+
+```sh
+export WORKFLO_ROOT=/absolute/path/to/workflo
+export PG_BIN=/absolute/path/to/postgresql/bin
+export CHROME_PATH=/absolute/path/to/chromium
+export P19_SCREEN_DIR=$(mktemp -d)
+npm ci --ignore-scripts
+npm run build
+bash integration/p19/qualify.sh
+```
+
+The launcher creates and stops a private loopback cluster and deletes its own temporary database. Omit P19_SCREEN_DIR for API-only checks. The two experiments share a disposable cluster but have separate authorities. They do not dispatch a guest.
+
+1. Workflo's online scheduler signs a separate grant domain and checks key revocation during issuance and consumption. Twelve PostgreSQL clients with separate local ledgers compete for one grant. The test reopens the connection, checks lost-response reconciliation and rejected replay, revokes a second grant's key, then confirms the database state survives a restart. This does not test multi-host failover or stale backup restoration.
+2. The Workflo source transformer receives only the pinned original bytes and requested priority plans. Its single-edit search parses the routing predicate and writes proposed bytes to stdout under a non-root interpreter with CPU and address-space limits. It does not import target code. It reproduced the historical fix exactly. This is a specialized transform without a model, VM or general-purpose agent.
+3. A separate development process tests the exact generated ZIP and original via the pinned suite. Only known synthetic source is executable. It signs both reports after tests exit. The launcher retains the two ephemeral public keys outside the proof. The same operator controls both processes. This is insufficient for independent administrative QA.
+4. A local coordinator creates a real mission on a synthetic local-only binding with no native engines attached. The authenticated detail endpoint exposes the signed rehearsal only in synthetic mode. Tamper, scope mismatch, revoked binding, cancelled mission, expired plan, reused key and non-synthetic registration fail closed. The native joined integration also has an opt-in NEXUS_P19_WORKFLO checkout path. Its external staging journey was not run here.
+5. The console shows the proposal, regression delta, receipt digests and missing independent QA. Normal assurance, export, approval and dispatch remain unchanged. The sidecar does not survive disposal of the rehearsal. Remove the opt-in setting to disable the native rehearsal.
+
+No AWS calls are required by qualify.sh. Production remains blocked pending independent host qualification, signed hardware receipts, independent custody, real separated runners and recovery qualification. No customer access or agent execution rights were added.

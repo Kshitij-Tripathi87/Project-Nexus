@@ -1,3 +1,4 @@
+import ShadowProof from "./ShadowProof";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -530,6 +531,7 @@ export default function Incident({
           </button>
         ))}
       </nav>
+      {["overview","investigation","evidence"].includes(view) && <ShadowProof proof={m.proposal_proof} clock={clock} />}
       <div className="ix-focus">
         <div>
           <UserRound />

@@ -216,7 +216,10 @@ def build_api(
     demo=False,
     execution=None,
     managed=None,
+    proposal_store=None,
 ):
+    if proposal_store is not None and not synthetic:
+        raise ValueError("Development proofs require a synthetic deployment")
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
     auth = HTTPBearer(auto_error=False)
     prefix = "/nexus/v1"
@@ -690,6 +693,10 @@ def build_api(
             and mission["result"]["handrail"].get("change")
         ):
             data["review_target"] = config.policy.customer_id
+        if proposal_store is not None:
+            proof = await asyncio.to_thread(proposal_store.project, config, mission)
+            if proof is not None:
+                data["proposal_proof"] = proof
         return result(req, data)
 
     @api.get(prefix + "/missions/{mid}/export")

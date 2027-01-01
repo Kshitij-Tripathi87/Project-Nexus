@@ -7,7 +7,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-WORKFLO = "596ff7bcca1bfec6c592c4e4569a6dedf1b4faa3"
+WORKFLO = "1bc0437e4316c8af100bc1ea4222e65a8c9b88a1"
 PREFLIGHT = "d1980413db716153df9614332c497ede837fecab7d97d2e70155e32db0c74ae5"
 ROOT = Path(__file__).resolve().parents[2]
 

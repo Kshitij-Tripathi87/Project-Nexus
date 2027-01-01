@@ -1,0 +1,12 @@
+waiting for server to start.... done
+server started
+12 concurrent clients, one spend. Reconnect, replay, tenant, downgrade and key revocation checks passed.
+waiting for server to shut down.... done
+server stopped
+waiting for server to start.... done
+server started
+PostgreSQL restart retained one spend and one outstanding revoked grant
+Authenticated mission, plan, key, tamper and revocation checks passed
+Authenticated desktop and mobile evidence view passed
+waiting for server to shut down.... done
+server stopped

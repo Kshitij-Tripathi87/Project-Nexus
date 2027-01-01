@@ -171,3 +171,5 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 [Private host preparation](p19/README.md). No stack deployed. Gate B unqualified and isolated change generation blocked.
 
 P19 development added signed admission and a reproducible source overlay. Hardware qualification and independent QA remain blocked. [Results](../integration/p19/README.md#development-continuation--shadow-only).
+
+P19.1–6 added opt-in synthetic proposal evidence. The authenticated rehearsal preserves unproven QA and does not qualify Gate B. [Development results](p19/README.md#p191-through-p196--local-development-qualification).
