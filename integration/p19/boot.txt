@@ -1,0 +1,5 @@
+sss                                                                      [100%]
+=========================== short test summary info ============================
+SKIPPED [2] worker/tests/integration/test_kvm_boot.py:36: /dev/kvm not present on this host (documented non-proof)
+SKIPPED [1] worker/tests/integration/test_kvm_boot.py:77: /dev/kvm not present (documented non-proof)
+3 skipped in 0.04s

@@ -125,3 +125,9 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 ## P18 · Open release blockers
 
 Gate B blocked. Three worker tests skipped. Require approved hardware lifecycle evidence, independent sign-off, signed worker output and separately controlled QA against the exact artifact. [Evidence](../integration/p18/README.md).
+
+## P19 · Gate B
+
+[Account and host evidence](../integration/p19/README.md). EC2 readback blocked. Template validation only. No qualified worker or independent QA.
+
+P19.1–6 exercised local PostgreSQL replay protection and a separate synthetic QA process. Hardware, administrative independence and failover remain open. See integration/p19/README.md.

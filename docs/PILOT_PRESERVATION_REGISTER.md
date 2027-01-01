@@ -96,3 +96,9 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 ## P18 · Preservation
 
 Rechecked the archived P17 mission at baseline 6f476a6 with stricter JUnit validation. Five historical shadow agreements remain intact. [Results and limits](../integration/p18/README.md).
+
+## P19 · Shadow only
+
+[Preflight and worker diagnostics](../integration/p19/README.md) on the P18 parent. No application, engine or authority changes.
+
+P19.1–6 preserved the P19 source baseline and signed historical evidence. New UI evidence is synthetic and does not alter the approval decision. See integration/p19/README.md.

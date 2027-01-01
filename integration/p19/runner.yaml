@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Disposable Nexus Gate B preflight only. Requires approved baked image and private SSM endpoints.
+Parameters:
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet::Id
+  EndpointGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Dedicated SSM and ssmmessages interface endpoints only
+  HostImage:
+    Type: AWS::EC2::Image::Id
+    Description: Approved x86_64 image with /dev/xvda root and offline Workflo release
+  ProbeProfile:
+    Type: String
+    AllowedPattern: '[A-Za-z0-9+=,.@_-]{1,128}'
+    Description: Approved minimal SSM profile without application permissions
+  ApprovedDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+Resources:
+  RunnerGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: Only reach dedicated private management endpoints
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationSecurityGroupId: !Ref EndpointGroup
+  EndpointAccess:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EndpointGroup
+      SourceSecurityGroupId: !Ref RunnerGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+  Launch:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref HostImage
+        InstanceType: m8i.large
+        CpuOptions:
+          NestedVirtualization: enabled
+        IamInstanceProfile:
+          Name: !Ref ProbeProfile
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: disabled
+        InstanceInitiatedShutdownBehavior: terminate
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            DeleteOnTermination: true
+            SubnetId: !Ref PrivateSubnet
+            Groups: [!Ref RunnerGroup]
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              DeleteOnTermination: true
+              Encrypted: true
+              VolumeType: gp3
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -eu
+            systemd-run --on-active=45m /usr/bin/systemctl poweroff || { systemctl poweroff; exit 1; }
+            umask 077
+            cd /opt/nexus
+            runuser -u workflo -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3 -I integration/p17/host_preflight.py --manifest /opt/workflo/release.json --approved-sha256 ${ApprovedDigest} > /var/log/nexus-preflight.json
+  Probe:
+    Type: AWS::EC2::Instance
+    DependsOn: EndpointAccess
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref Launch
+        Version: !GetAtt Launch.LatestVersionNumber
+      Tags:
+        - Key: Purpose
+          Value: nexus-gate-b
+        - Key: Mode
+          Value: shadow-preflight
+Outputs:
+  ProbeId:
+    Value: !Ref Probe

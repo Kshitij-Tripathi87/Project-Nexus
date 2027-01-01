@@ -438,7 +438,12 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         github=github,
         review_sources=sources,
     )
-    app = build_api(pool, cfg, engines, signer, {}, synthetic=True)
+    rehearsal = None
+    if os.getenv("NEXUS_P19_WORKFLO"):
+        from integration.p19.propose import Rehearsal
+
+        rehearsal = Rehearsal(Path(os.environ["NEXUS_P19_WORKFLO"]))
+    app = build_api(pool, cfg, engines, signer, {}, synthetic=True, proposal_store=rehearsal)
     mount_console(app)
     async with listen(app) as api:
         base = "/nexus/v1/missions"
@@ -470,6 +475,11 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         m = await request(base, create)
         mid = m["mission_id"]
         root = base + "/" + mid
+        if rehearsal is not None:
+            from uuid import UUID
+
+            await rehearsal.attach(cfg, await c.detail(UUID(mid)))
+            assert (await request(root))["proposal_proof"]["state"] == "rehearsed"
         accept = {
             "plan_version": 1,
             "plan_digest": m["plan_digest"],
