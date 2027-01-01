@@ -1,0 +1,182 @@
+"""Offline public-snapshot evaluator. One resident model per ten-case group."""
+
+import hashlib
+import json
+import os
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from workflo_worker_host.repair_model import MODELS
+from workflo_worker_host.symbol_repair import apply, build
+
+from integration.p27.prepare import snapshot
+from nexus.canonical import digest, encode
+
+
+def signed(body, key):
+    return {
+        "body": body,
+        "public": key.public_key().public_bytes_raw().hex(),
+        "signature": key.sign(encode(body).encode()).hex(),
+    }
+
+
+def session(runtime, weights, size, logs):
+    worker = Path(os.environ["WORKFLO_ROOT"]).resolve() / "worker/src"
+    cmd = [
+        str(runtime.absolute()),
+        "-IB",
+        "-c",
+        f"import sys,runpy;sys.path.insert(0,{str(worker)!r});runpy.run_module('workflo_worker_host.repair_model',run_name='__main__')",
+        str(weights.resolve()),
+        size,
+    ]
+    return subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=logs,
+        text=True,
+        bufsize=1,
+        cwd=tempfile.gettempdir(),
+        env={"OMP_NUM_THREADS": "7", "OPENBLAS_NUM_THREADS": "1"},
+    )
+
+
+def read_result(process, timeout=240):
+    events = queue.Queue()
+
+    def reader():
+        try:
+            events.put(process.stdout.readline(120000))
+        except OSError as exc:
+            events.put(exc)
+
+    worker = threading.Thread(target=reader, daemon=True)
+    worker.start()
+    try:
+        value = events.get(timeout=timeout)
+    except queue.Empty:
+        process.kill()
+        process.wait(timeout=15)
+        raise TimeoutError("model wall deadline") from None
+    if isinstance(value, Exception):
+        raise value
+    if not value:
+        raise RuntimeError(f"model process exited: {process.poll()}")
+    return json.loads(value)
+
+
+def run(root, weights, out, size):
+    if os.geteuid() == 0:
+        raise PermissionError("non-root")
+    out.mkdir(mode=0o700, exist_ok=True)
+    cases = [
+        c for c in json.loads((root / "cases.json").read_text()) if c["model"] == size
+    ]
+    if len(cases) != 10:
+        raise ValueError("cohort")
+    key = Ed25519PrivateKey.generate()
+    process = None
+    with (out.parent / f"{size}.log").open("a") as logs:
+        try:
+            for case in cases:
+                dest = out / (case["id"] + ".json")
+                if dest.exists():
+                    raise ValueError("already sealed")
+                body = {
+                    "case": case,
+                    "mode": "shadow",
+                    "execution_allowed": False,
+                    "model": MODELS[size],
+                    "selected": [],
+                }
+                started = time.monotonic()
+                try:
+                    files = snapshot(root, case)
+                    body["snapshot"] = digest(files)
+                    indexed = build(files, case["ticket"])
+                    body["ranked"] = [
+                        {k: v for k, v in d.items() if k not in ("text", "context")}
+                        for d in indexed["pool"]
+                    ]
+                    body["index"] = {k: v for k, v in indexed.items() if k != "pool"}
+                    payload = {"ticket": case["ticket"], "index": indexed}
+                    grant = {
+                        "mode": "shadow",
+                        "execution_allowed": False,
+                        "model": size,
+                        "scope": digest(case),
+                        "expires": int(time.time()) + 245,
+                        "context": hashlib.sha256(
+                            json.dumps(payload, sort_keys=True).encode()
+                        ).hexdigest(),
+                    }
+                    if process is None or process.poll() is not None:
+                        if process is not None:
+                            process.wait()
+                        process = session(
+                            root / "runtime/bin/python", weights, size, logs
+                        )
+                    process.stdin.write(
+                        json.dumps({"grant": grant, "payload": payload}) + "\n"
+                    )
+                    process.stdin.flush()
+                    result = read_result(process)
+                    if "error" in result:
+                        raise ValueError("inference: " + result["error"])
+                    if (
+                        result["scope"] != grant["scope"]
+                        or result["context"] != grant["context"]
+                    ):
+                        raise ValueError("response scope")
+                    body.update(selected=result["selected"], calls=result["records"])
+                    try:
+                        patch = apply(
+                            files,
+                            [
+                                d
+                                for d in indexed["pool"]
+                                if d["id"] in result["selected"]
+                            ],
+                            result["edits"],
+                        )
+                        body.update(outcome="PROPOSED", patch=patch)
+                    except (ValueError, SyntaxError, TypeError) as exc:
+                        body.update(outcome="REJECTED", reason=str(exc)[:160])
+                except Exception as exc:  # noqa: BLE001
+                    body.update(
+                        outcome="BLOCKED",
+                        reason=f"{type(exc).__name__}: {str(exc)[:160]}",
+                    )
+                    if process is not None:
+                        if process.poll() is None:
+                            process.kill()
+                        process.wait(timeout=15)
+                        process = None
+                body["elapsed_ms"] = round((time.monotonic() - started) * 1000)
+                with dest.open("x") as f:
+                    f.write(encode(signed(body, key)) + "\n")
+                print(
+                    case["id"],
+                    size,
+                    body["outcome"],
+                    body.get("reason", ""),
+                    body["elapsed_ms"],
+                    flush=True,
+                )
+        finally:
+            if process is not None:
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=15)
+
+
+if __name__ == "__main__":
+    run(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
