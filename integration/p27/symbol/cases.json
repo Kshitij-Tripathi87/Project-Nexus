@@ -1,0 +1,1 @@
+[{"repo": "flask", "base": "02a08512527f997e43d1c01d03d4d473cab3b239", "prefix": "src/flask/", "ticket": "fix has_app_context and has_request_context"}]
