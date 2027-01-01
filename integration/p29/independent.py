@@ -90,6 +90,7 @@ def audit(files, case, doc, expected_key):
         raise ValueError("patch count")
     total = 0
     edit_count = 0
+    candidate_files = dict(files)
     for patch in patches:
         path = patch["path"]
         source = files[path]
@@ -118,9 +119,11 @@ def audit(files, case, doc, expected_key):
         if ast.dump(ast.parse(source)) == ast.dump(ast.parse(candidate)):
             raise ValueError("no semantic AST change")
         report["artifacts"][path] = sha(candidate)
+        candidate_files[path] = candidate
     if not 1 <= edit_count <= 2 or total > 2400:
         raise ValueError("patch limits")
     report["static"] = "PASS"
+    report["candidate_snapshot"] = digest(candidate_files)
     return report
 
 
