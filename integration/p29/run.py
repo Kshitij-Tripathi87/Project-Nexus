@@ -31,7 +31,7 @@ def signed(body, key):
     }
 
 
-def session(runtime, weights, size, logs):
+def session(runtime, weights, size, logs, profile):
     root = Path(os.environ["WORKFLO_ROOT"]).resolve()
     worker = root / "worker/src"
     schema = root / "packages/workflo-schema/src"
@@ -43,6 +43,7 @@ def session(runtime, weights, size, logs):
         f"import sys,runpy;sys.path[:0]=[{str(worker)!r},{str(schema)!r}];sys.path.append({dependencies!r});runpy.run_module('workflo_worker_host.repair_model',run_name='__main__')",
         str(weights.resolve()),
         size,
+        profile,
     ]
     return subprocess.Popen(
         cmd,
@@ -53,7 +54,9 @@ def session(runtime, weights, size, logs):
         bufsize=1,
         cwd=tempfile.gettempdir(),
         env={
-            "OMP_NUM_THREADS": "3" if size == "7B" else "7",
+            "OMP_NUM_THREADS": ("6" if size == "7B" else "3")
+            if profile == "compact"
+            else ("3" if size == "7B" else "7"),
             "OPENBLAS_NUM_THREADS": "1",
         },
     )
@@ -154,7 +157,7 @@ def run(root, weights, out, size, profile="full"):
                         if process is not None:
                             process.wait()
                         process = session(
-                            root / "runtime/bin/python", weights, size, logs
+                            root / "runtime/bin/python", weights, size, logs, profile
                         )
                     process.stdin.write(
                         json.dumps({"grant": grant, "payload": payload}) + "\n"
