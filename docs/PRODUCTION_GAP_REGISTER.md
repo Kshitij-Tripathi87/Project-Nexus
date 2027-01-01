@@ -137,3 +137,5 @@ P20 adds process-separated QA with local keys. Require independent administrativ
 P21 uses a local, caller-driven queue and process-level seccomp policy. Independent key custody, real microVM qualification, distributed recovery and live deployment-to-review evidence remain open.
 
 P22 verifies static rules only. Gate B, independent QA administration, distributed scheduling and runtime verification remain open. Feedback has no execution authority.
+
+P23 has no verified positive model response. Search uses a bounded vocabulary, repair uses static roles, and QA keys share administrative custody. Gate B is open.

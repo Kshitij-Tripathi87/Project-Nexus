@@ -416,6 +416,7 @@ function Console({managed,onAccess,onLogout,expired}) {
       problem.status = response.status;
       throw problem;
     }
+    if (options.stream) return response.body;
     return response.json();
   }
   async function run(fn) {

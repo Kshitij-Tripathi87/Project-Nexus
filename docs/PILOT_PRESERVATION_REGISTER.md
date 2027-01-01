@@ -108,3 +108,5 @@ P20 preserves P19 at a288caf and pins Workflo 313f558. [Local evidence](../integ
 P21 retains Nexus 8ac7f1f and consumes Workflo 36ce7e1. [Reproduction](../integration/p21/README.md) covers scoped lease recovery and signed HTTP comparisons.
 
 P22 adds a separate opt-in shipping lab over cb5db3c with Workflo 133d5fc. [Runbook](../integration/p22/README.md). Preserve previous rehearsal modes.
+
+P23 preserves 26dba15 with Workflo cd2e695. [Local revision workflow](../integration/p23/README.md) requires explicit development mode.
