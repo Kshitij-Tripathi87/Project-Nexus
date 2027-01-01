@@ -169,3 +169,5 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 ## P19 · NO-GO
 
 [Private host preparation](p19/README.md). No stack deployed. Gate B unqualified and isolated change generation blocked.
+
+P19 development added signed admission and a reproducible source overlay. Hardware qualification and independent QA remain blocked. [Results](../integration/p19/README.md#development-continuation--shadow-only).

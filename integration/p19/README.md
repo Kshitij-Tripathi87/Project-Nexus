@@ -32,3 +32,47 @@ CloudFormation syntax validation does not establish deployability. This is a pro
 ## Local evidence
 
 [Host preflight](preflight.json) exited 2. [Native Workflo boot tests](boot.txt) skipped all three cases. No mocks were substituted. Reproduce using the [P18 commands](../p18/README.md). Historical archive negatives were rechecked and P18 intake rejected the legacy pins with exit 8. No guest boot, isolated change, independent QA, deployment, new Handrail reviews or target mutations occurred. Gate B and release remain closed.
+
+## Development continuation · shadow only
+
+The [Workflo change](https://github.com/Kshitij-Tripathi87/workflo/pull/181) at 596ff7bcca1bfec6c592c4e4569a6dedf1b4faa3 adds scoped admission and a nonzero Jailer identity. The scheduler pin and expected grant must be installed independently of the job. The replay ledger is local to one host. The [worker job](https://github.com/Kshitij-Tripathi87/workflo/actions/runs/53083024976/job/164376959021) recorded 195 passed, 3 skipped in the host suite after correcting listener teardown. That suite includes test doubles. These results do not qualify the hardware. Local no-double checks used actual signatures, a 16-way SQLite race and capability discovery. AF_UNIX was denied in the local sandbox. The unmodified socket ownership test passed in Linux CI.
+
+### Reproduce the runner layer
+
+Use a full Workflo clone containing the exact PR commit and run from this Nexus checkout. Build as an unprivileged user.
+
+```sh
+python -m integration.p19.image_layer /path/to/workflo /tmp/runner.tar
+sha256sum /tmp/runner.tar
+mkdir -m 700 /tmp/runner-inspect
+tar -xf /tmp/runner.tar -C /tmp/runner-inspect
+(cd /tmp/runner-inspect && sha256sum -c opt/workflo/SHA256SUMS)
+```
+
+Two builds matched SHA-256 1828d1ac8d7b033e28c55eba0f41a33f907ce7386e069ac587d0a53bfd1013e2. The 50-file tar has root ownership metadata, the P17 preflight, worker and schema Python sources, revision, tmpfiles configuration and checksums. Imports were verified from the extracted tree with the development environment's dependencies. No host credentials, models, release authority or application fix is included.
+
+This is an overlay, not a bootable AMI. Image engineering must independently review the source, add it to the approved disposable Linux base and install locked dependencies, reserve dedicated identities, run systemd-tmpfiles, supply the four approved release artifacts and separately validate their manifest. Use /opt/workflo/python in the private runner's Python environment. The admission database belongs on durable local storage. Do not bake replay state or trust keys into the image. Do not launch the probe until AWS and image approvals are complete.
+
+### Reproduce the actual application checks
+
+Use a non-root Linux account, the Nexus Python dependencies and full Git history including the original synthetic revisions. No AWS access or model inference is required.
+
+```sh
+python -m pytest -q integration/p19/test_qa_rehearsal.py
+python -m integration.p19.qa_rehearsal integration/p19/evidence --archive --verify-key c8df0d27ace83a08a21295e8893a1a3f0cdab2d89271d317a9bc19f1c53d18b0
+d=$(mktemp -d)
+key=$(python -m integration.p19.qa_rehearsal "$d/results")
+python -m integration.p19.qa_rehearsal "$d/results" --verify-key "$key"
+```
+
+The [original report](evidence/before.xml) contains one expected active Pro failure and seven passes. The [corrected report](evidence/after.xml) contains eight passes. The [signed statement](evidence/receipt.json) binds both deterministic ZIPs, the test suite and both reports. Hostname and trailing spaces were normalized before signing. The verifier reconstructs exact historical archives from Git in archive mode. A fresh invocation generates a new ephemeral key after both non-root test processes exit. The verifier rejects another key, modified input ZIPs, altered reports, suite or statement, and substitution of original code as the candidate. The test runs pinned routing code extracted from ZIPs. It does not run a cloud handler or accept arbitrary source. Local process separation is not independent administrative custody.
+
+### Separate hardware evidence path
+
+```sh
+python -m integration.p19.independent_qa "$BUNDLE" --pins "$OPERATOR_PINS"
+```
+
+Install the Workflo schema first. Supply every P18 input plus before.v5.json and after.v5.json. Add before_runner and after_runner expectations to the independently provisioned pins. Both QA executions must share a separately controlled QA worker and key, distinct from the coding host and its key, release signer and QA decision key. Require separate attempts, receipts and sandboxes. The snapshot digest is sha256: followed by the ZIP hash. Each QA worker must attest the canonical evidence manifest defined in independent_qa.py, including mission, tenant, grant, worker receipt digest, report, artifact, stage and suite. Both runs must be clean. The first must report fail and the second pass. The signed QA decision follows both receipts within the grant window. Match is offline consistency only.
+
+The development archive was rejected with exit 8. No real signed microVM pair was available to test positive acceptance. Producer integration, independent key custody, revocation and cross-host replay protection, hardware lifecycle and isolation review, and a newly generated change remain open. No authority for deployment, customer data access or repair is granted.
