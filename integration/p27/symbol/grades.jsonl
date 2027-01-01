@@ -1,0 +1,1 @@
+{"exact":false,"fix":"095651be9eec58ddb0c2eb6158318b1c703c67c5","outcome":"REJECTED","receipt":"sha256:436f92fa7c28ce2c392076e8ee839bc655304e80906af1860d08c7cc61595451","repo":"flask","target_files":["src/flask/ctx.py"],"top_file":true,"window_hits":[]}

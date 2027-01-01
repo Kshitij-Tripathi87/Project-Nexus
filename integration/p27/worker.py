@@ -54,7 +54,21 @@ def investigate(root, job, scope, keep):
         edits = json.loads(answer["text"])
         patch = bounded(files, contexts, edits)
     except (SyntaxError, ValueError, TypeError, IndexError) as e:
-        return {**result, "outcome": "REJECTED", "reason": type(e).__name__}
+        reason = "Edit outside allowed limits"
+        if isinstance(e, json.JSONDecodeError):
+            reason = "Incomplete model response"
+        elif isinstance(e, SyntaxError):
+            reason = "Invalid Python syntax"
+        elif str(e) in {
+            "non-statement",
+            "no structural change",
+            "outside context or stale",
+            "overlap",
+            "size or controls",
+            "unchanged",
+        }:
+            reason = str(e)
+        return {**result, "outcome": "REJECTED", "reason": reason}
     return {**result, "outcome": "PROPOSED", "patch": patch}
 
 
@@ -73,7 +87,7 @@ def work(queue, root, scope):
     except Exception as exc:  # noqa: BLE001 - failed inference must be recorded
         result = {
             "outcome": "BLOCKED",
-            "reason": str(exc)[:160],
+            "reason": type(exc).__name__,
             "scope": scope,
             "execution_allowed": False,
         }

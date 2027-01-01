@@ -22,9 +22,18 @@ from nexus.canonical import encode
 
 async def exercise(pool, config, c, reader):
     home = Path(os.environ["NEXUS_P26_HOME"])
-    lab = History(home)
+    general = bool(os.getenv("P27_ROOT"))
+    if general:
+        from integration.p27.lab import CASES as public
+        from integration.p27.lab import Workspace
+
+        lab = Workspace(home)
+        tickets = {name: case["ticket"] for name, case in public.items()}
+    else:
+        lab = History(home)
+        tickets = {name: case[2] for name, case in CASES.items()}
     ids = {}
-    for repo, (_, _, ticket) in CASES.items():
+    for repo, ticket in tickets.items():
         mid = await c.create(config.binding_id, ticket, "p26-" + repo)
         ids[repo] = str(mid)
         mission = await c.detail(mid)
@@ -59,6 +68,8 @@ async def exercise(pool, config, c, reader):
     url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
     task = asyncio.create_task(server.serve(sockets=[sock]))
+    if general:
+        lab.thread.start()
     try:
         while not server.started:
             await asyncio.sleep(0.05)
@@ -86,6 +97,11 @@ async def exercise(pool, config, c, reader):
                     await asyncio.sleep(540)
                 finally:
                     dest.unlink(missing_ok=True)
+                return
+            if general:
+                from integration.p27.browser import qualify
+
+                await qualify(client, ids, tickets, lab, token, url, auth, reader)
                 return
             proc = await asyncio.create_subprocess_exec(
                 "node",
@@ -126,5 +142,7 @@ async def exercise(pool, config, c, reader):
                 "Rejected anonymous, owner, reader, expired step-up and execute override. Duplicate dispatch reused."
             )
     finally:
+        if general:
+            lab.stop.set()
         server.should_exit = True
         await task

@@ -193,3 +193,7 @@ Workflo d1b51f2 and Nexus integration/p25 add an opt-in CLI with four seeded met
 ## P26 · Historical console lab
 
 Workflo e9d1e3f and integration/p26 add opt-in, local shadow repairs for two historical cases. Signed static comparison only, with a narrowed Click reference. Preserve P25. Gate B, independent custody, package execution and recovery remain open. Production NO-GO.
+
+## P27 · Blind historical qualification
+
+Workflo 64121bb9 and integration/p27 add dependency ranking, a pinned 1.5B local model and single-host durable shadow jobs. Zero exact repairs across six primary blind cases. Separate named diagnostic also missed. Preserve P26. No customer or production execution. Gate B and production remain blocked.
