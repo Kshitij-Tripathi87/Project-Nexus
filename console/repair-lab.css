@@ -1,0 +1,232 @@
+.rl {
+  container-type: inline-size;
+  margin: 18px 0;
+  color: var(--nx-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rl-title,
+.rl-heading,
+.rl-files,
+.rl-files button,
+.rl-actions,
+.rl-stage,
+.rl-notice,
+.rl-meta div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rl-title {
+  margin: 0 0 14px;
+}
+.rl-title h2 {
+  font-size: 16px;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.rl-title span {
+  color: var(--nx-warn);
+  font-size: 11px;
+  border: 1px solid var(--nx-line);
+  padding: 3px 8px;
+  border-radius: 12px;
+}
+.rl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.68fr) minmax(340px, 1fr);
+  gap: 16px;
+}
+.rl-layout > div {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+}
+.rl-box {
+  background: var(--nx-panel);
+  border: 1px solid var(--nx-line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.rl-heading {
+  font-weight: 600;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--nx-line);
+}
+.rl small,
+.rl-notice,
+.rl-meta,
+.rl-fingerprint {
+  color: var(--nx-sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+.rl small {
+  display: block;
+}
+.rl-heading small {
+  margin-left: auto;
+}
+.rl-heading svg,
+.rl-meta svg {
+  color: var(--nx-accent);
+}
+.rl-files,
+.rl-actions {
+  flex-wrap: wrap;
+}
+.rl-files {
+  padding: 14px 16px 0;
+}
+.rl button {
+  border-radius: 6px;
+  border: 1px solid var(--nx-line);
+  background: var(--nx-panel);
+  color: var(--nx-sub);
+  padding: 7px 10px;
+  font: 500 12px system-ui;
+  cursor: pointer;
+}
+.rl button[aria-pressed="true"],
+.rl button:hover {
+  border-color: var(--nx-accent);
+  color: var(--nx-accent);
+}
+.rl-meta,
+.rl-form,
+.rl-fingerprint,
+.rl-notice {
+  padding: 13px 16px;
+  overflow-wrap: anywhere;
+}
+.rl-meta div {
+  margin-top: 5px;
+  color: var(--nx-ink);
+  flex-wrap: wrap;
+}
+.rl-stage {
+  padding: 9px 16px;
+  align-items: start;
+  gap: 12px;
+}
+.rl-stage svg {
+  margin-top: 3px;
+  color: var(--nx-good);
+}
+.rl-notice {
+  border-top: 1px solid var(--nx-line);
+  flex-wrap: wrap;
+}
+.rl-notice span {
+  color: var(--nx-good);
+  margin-left: auto;
+}
+.rl-form textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--nx-line);
+  background: var(--nx-bg);
+  border-radius: 7px;
+  color: var(--nx-ink);
+  font: inherit;
+  padding: 9px;
+  margin: 7px 0 12px;
+}
+.rl-actions button {
+  flex: 1 0 auto;
+}
+.rl button.rl-save {
+  width: 100%;
+  color: var(--nx-bg);
+  background: var(--nx-accent);
+  margin: 10px 0;
+}
+.rl button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rl-form strong {
+  color: var(--nx-accent);
+}
+.rl-form small {
+  margin-top: 8px;
+}
+.rl-code,
+.rl-fingerprint div {
+  font:
+    12px/1.75 ui-monospace,
+    monospace;
+  background: var(--nx-bg);
+  color: var(--nx-ink);
+}
+.rl-code {
+  padding: 12px 0;
+}
+.rl-code div {
+  white-space: pre-wrap;
+  padding: 2px 14px;
+  overflow-wrap: anywhere;
+}
+.rl-minus {
+  background: #e8505922;
+  color: color-mix(in srgb, #ee5656 72%, var(--nx-ink));
+}
+.rl-plus,
+.rl-delta {
+  background: #25be7e1a;
+  color: var(--nx-good);
+}
+.rl-fingerprint div {
+  padding: 6px 9px;
+  margin: 4px 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.rl-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--nx-line);
+  font-size: 12px;
+}
+@container (max-width:870px) {
+  .rl-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:470px) {
+  .rl-heading {
+    padding: 11px;
+    flex-wrap: wrap;
+  }
+  .rl-row {
+    font-size: 11px;
+    padding: 9px;
+  }
+  .rl-files {
+    padding: 12px 9px 0;
+  }
+  .rl-files button {
+    padding: 7px;
+  }
+  .rl-title h2 {
+    font-size: 15px;
+  }
+  .rl-code {
+    font-size: 11px;
+  }
+}
+.nx-app .rl button[aria-pressed="true"] {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: -2px;
+  color: var(--nx-accent) !important;
+}
+.nx-app .rl button.rl-save:not(:disabled) {
+  background: var(--nx-accent) !important;
+  color: var(--nx-bg) !important;
+  text-align:center;
+  font-weight:600;
+}

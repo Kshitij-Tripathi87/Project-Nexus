@@ -24,7 +24,7 @@ function Time({ value, missing }) {
 function blocker(row) {
   const reason = row.attention_reason || row.blocker || row.assessment?.blockers[0];
   if(reason==="no_observation")return "No delivery evidence";
-  if (reason) return readable(reason);
+  if (reason) return reason==="independent_qa_missing"?"Independent QA missing":readable(reason).replace(/^./,c=>c.toUpperCase());
   return ({awaiting_plan:"Plan review", observed:"Deployment unconfirmed",
     needs_review:"Review required"})[row.state] || "None reported";
 }

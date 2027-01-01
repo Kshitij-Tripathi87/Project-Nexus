@@ -23,6 +23,8 @@ class RecordCommand(BaseModel, extra="forbid"):
 def context(a, cfg):
     return digest(
         [
+            *([a["stage_guard"].get("binding")] if "stage_guard" in a else []),
+            *([a["stage_guard"]["window"]] if "window" in a.get("stage_guard", {}) else []),
             a["identity"],
             a["delivery_digest"],
             a["comparison"],
@@ -43,7 +45,8 @@ def summarize(cfg, facts, raw, now):
     for item in rows:
         item["event_digest"] = digest(item)
         if (
-            item["pin"] != pin
+            facts.get("stage_guard", {}).get("state","matched") != "matched"
+            or item["pin"] != pin
             or not facts["policy_current"]
             or item["status"] == "stale"
             or now >= datetime.fromisoformat(item["preview"]["change"]["expires_at"])
@@ -185,6 +188,8 @@ def install(
                     raise Problem(409, "KEY_REUSED")
                 return None, json.loads(prior["body"])["result"]
             a = await load(db, cfg, mid, Problem)
+            if a.get("stage_guard", {}).get("state","matched") != "matched":
+                raise Problem(409, "FRESH_STAGE_REQUIRED")
             records = a["record_set"]
             if (
                 not a["policy_current"]

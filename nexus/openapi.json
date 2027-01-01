@@ -3777,6 +3777,58 @@
         ],
         "title": "Envelope"
       },
+      "ExternalStage": {
+        "properties": {
+          "function": {
+            "type": "string",
+            "pattern": "^nexus-p14-staging-[0-9a-f]{8}$",
+            "title": "Function"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,9}$",
+            "title": "Version"
+          },
+          "region": {
+            "type": "string",
+            "const": "ap-south-1",
+            "title": "Region"
+          },
+          "package_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Package Digest"
+          },
+          "report_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Report Digest"
+          },
+          "observed_at": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Observed At"
+          },
+          "checks": {
+            "type": "integer",
+            "const": 9,
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "function",
+          "version",
+          "region",
+          "package_digest",
+          "report_digest",
+          "observed_at",
+          "checks"
+        ],
+        "title": "ExternalStage"
+      },
       "Fact": {
         "properties": {
           "native_id": {
@@ -3906,6 +3958,29 @@
                 "type": "null"
               }
             ]
+          },
+          "regression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Regression"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deployment_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Id"
           }
         },
         "additionalProperties": false,
@@ -4222,6 +4297,63 @@
         ],
         "title": "Registration"
       },
+      "Regression": {
+        "properties": {
+          "routing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierRehearsal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Suite"
+          },
+          "report": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Report"
+          },
+          "artifact": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Artifact"
+          },
+          "passed": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Passed"
+          },
+          "timestamp": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Timestamp"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{128}$",
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "suite",
+          "report",
+          "artifact",
+          "passed",
+          "timestamp",
+          "signature"
+        ],
+        "title": "Regression"
+      },
       "Rules": {
         "properties": {
           "version": {
@@ -4279,6 +4411,101 @@
           "preview_digest"
         ],
         "title": "ShadowReview"
+      },
+      "TierRehearsal": {
+        "properties": {
+          "base_commit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Base Commit"
+          },
+          "fixed_commit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fixed Commit"
+          },
+          "before_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Before Digest"
+          },
+          "staged_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Staged Digest"
+          },
+          "test_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Test Digest"
+          },
+          "before_report": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Before Report"
+          },
+          "after_report": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "After Report"
+          },
+          "failed_case": {
+            "type": "string",
+            "const": "test_active_pro",
+            "title": "Failed Case"
+          },
+          "passed": {
+            "type": "integer",
+            "const": 8,
+            "title": "Passed"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "loopback",
+              "aws_lambda"
+            ],
+            "title": "Target"
+          },
+          "external": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "type": "string",
+            "const": "standard",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "const": "priority",
+            "title": "After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_commit",
+          "fixed_commit",
+          "before_digest",
+          "staged_digest",
+          "test_digest",
+          "before_report",
+          "after_report",
+          "failed_case",
+          "passed",
+          "target",
+          "before",
+          "after"
+        ],
+        "title": "TierRehearsal",
+        "description": "Supplemental staging observation, never an independent QA or release gate."
       },
       "TraceOpinion": {
         "properties": {

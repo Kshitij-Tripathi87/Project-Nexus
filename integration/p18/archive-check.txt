@@ -1,0 +1,7 @@
+Historical package matched. Original bytes rejected as candidate.
+Rejected: reversed reports
+Rejected: wrong assertion
+Rejected: duplicate control
+Rejected: skipped control
+Rejected: incorrect totals
+Historical evidence only. Hardware and independently generated change remain unproven.

@@ -87,7 +87,11 @@ async def execute_shadow(mid, refs, engines, policy, checkpoint):
         )
 
         async def before_proposal(mission):
-            if mission.status != "completed" or mission.evidence != inspection.evidence:
+            if (
+                mission.status != "completed"
+                or mission.evidence != inspection.evidence
+                or mission.source_commit != inspection.source_commit
+            ):
                 raise Rejected("Inspection changed")
             await checkpoint("proposal_read", mission)
 

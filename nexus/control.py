@@ -244,10 +244,10 @@ class Coordinator:
             await self.event(db, mid, 1, "plan_proposed", {"digest": digest(plan)})
             return mid
 
-    async def detail(self, mid):
+    async def detail(self, mid, *, snapshot=False):
         async with self.transaction() as db:
             m = await db.fetchrow(
-                "SELECT * FROM nexus.missions WHERE id=$1 FOR SHARE", mid
+                "SELECT * FROM nexus.missions WHERE id=$1" + ("" if snapshot else " FOR SHARE"), mid
             )
             if not m:
                 raise Conflict("Unknown mission")

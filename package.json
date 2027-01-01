@@ -16,12 +16,13 @@
     "smoke": "node smoke.js"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "6.0.2",
+    "lucide-react": "0.575.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "lucide-react": "0.575.0"
+    "react-dom": "19.2.4"
   },
   "devDependencies": {
-    "vite": "7.3.8",
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "vite": "7.3.8"
   }
 }

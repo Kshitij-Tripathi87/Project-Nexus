@@ -88,3 +88,66 @@ Local pilot only. [P4 qualification](../integration/P4-qualification.md) records
 ## P9 · 31 December 2026 · Shadow only
 
 Baseline 2d02f358112b370f9d58f1e13c816f96fed813aa5208aee24c4e2b5481d86f48. Preserve migration 018, per-record history, actor separation, stale and completed signed sets, restore order and the mission/outbox claim lock. See [P9 qualification](../integration/P9-qualification.md) for reproduction and rollback. Managed multi-record evidence uses provider doubles. Joined native managed acceptance, trusted regression receipts, customer identity qualification, independent review and Gate B remain open. Production NO-GO. No customer writes, autonomous repair or external inference enabled.
+
+## P10 · 31 December 2026 · Local staging
+
+Preserve P9 at 27081fd, migration 018, source-bound inspection readback, role separation and signed record history. [P10 qualification](../integration/P10-qualification.md) records the native authenticated local run, live GitHub check, matched source package and five feedback decisions with zero target changes. Independent QA, managed identity with native engines, external deployment verification, key custody, independent review and Gate B remain open. Production NO-GO. Shadow only.
+
+
+## P11 | 31 December 2026
+
+[Staging evidence](../integration/P11-qualification.md) covers five Workflo regressions, concurrent reads and the native shadow journey with zero target changes. Defect-specific QA, independent key custody, live deployment proof and independent review remain blocked. Production and customer writes remain closed.
+
+## P12 · 31 December 2026
+
+Preserve P11 at 16dd527 and the [P12 evidence boundaries](../integration/P12-qualification.md). Handrail ca81267 staging, Workflo revision-retention regression and a separate local observation process. Keep the five-row target read-only. Customer defect coverage, external rollout, independent key custody, enterprise identity, independent review and Gate B remain open. Production NO-GO.
+
+## P13 · 31 December 2026
+
+Preserve P12 at 36bd413 and both pinned app commits in [P13 qualification](../integration/P13-qualification.md). Native Workflo probes and loopback staging cover active Pro routing. Handrail remains read-only. Independent external deployment, key custody, enterprise identity, independent review and Gate B remain outstanding. Production NO-GO.
+
+## P14 · 31 December 2026
+
+Preserve P13 and both app commits. [P14 qualification](../integration/P14-qualification.md) adds a private immutable AWS staging version with independently fetched package and invocation evidence. Same-account observation does not establish independently administered trust. Workflo service deployment, enterprise identity, external review, independently managed signing and Firecracker/KVM Gate B remain open. Shadow only. Production NO-GO.
+
+## P15 · Staging observation guard
+
+P14 base 5e360d5. Separate signed staging receipts gate AWS shadow reviews. Preserve prior journals. Production NO-GO pending independent identity custody, durable rollback protection, supervised observer qualification, external review and Gate B. See integration/P15-qualification.md.
+
+## P16 · Private AWS observation
+
+P15 base f5bce2e. KMS-signed synthetic shadow review, scheduled heartbeat and single-host replay protection. Preserve signed journals. Separate administration, multi-host recovery, independent QA, hardware isolation and sustained subscriber operation remain open. See integration/P16-qualification.md.
+
+## P17 · Shadow review continuity
+
+Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isolated change, independent QA, supervised staging endurance and customer qualification remain open. No business authority.
+
+## P18 · Open release blockers
+
+Gate B blocked. Three worker tests skipped. Require approved hardware lifecycle evidence, independent sign-off, signed worker output and separately controlled QA against the exact artifact. [Evidence](../integration/p18/README.md).
+
+## P19 · Gate B
+
+[Account and host evidence](../integration/p19/README.md). EC2 readback blocked. Template validation only. No qualified worker or independent QA.
+
+P19.1–6 exercised local PostgreSQL replay protection and a separate synthetic QA process. Hardware, administrative independence and failover remain open. See integration/p19/README.md.
+
+P20 adds process-separated QA with local keys. Require independent administrative control, Gate B, real grant-to-guest linkage and cross-host evidence recovery before promotion.
+
+P21 uses a local, caller-driven queue and process-level seccomp policy. Independent key custody, real microVM qualification, distributed recovery and live deployment-to-review evidence remain open.
+
+P22 verifies static rules only. Gate B, independent QA administration, distributed scheduling and runtime verification remain open. Feedback has no execution authority.
+
+P23 has no verified positive model response. Search uses a bounded vocabulary, repair uses static roles, and QA keys share administrative custody. Gate B is open.
+
+## P24 · Synthetic two-file review
+
+Workflo 148d4d81 and Nexus integration/p24 add optional local inference, semantic retrieval and static QA. Preserve the P23 profile. No customer writes or external inference. Independent administrative custody and Gate B remain unproven. Production NO-GO. See integration/p24/README.md.
+
+## P25 · Offline model qualification
+
+Workflo d1b51f2 and Nexus integration/p25 add an opt-in CLI with four seeded method completions and two signed reference evaluations. P24 web routing unchanged. No target execution or external inference. Gate B, independent custody and package-level tests outstanding. Production NO-GO. See integration/p25/README.md.
+
+## P26 · Historical console lab
+
+Workflo e9d1e3f and integration/p26 add opt-in, local shadow repairs for two historical cases. Signed static comparison only, with a narrowed Click reference. Preserve P25. Gate B, independent custody, package execution and recovery remain open. Production NO-GO.
