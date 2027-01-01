@@ -1,0 +1,14 @@
+waiting for server to start.... done
+server started
+12 concurrent clients, one spend. Reconnect, replay, tenant, downgrade and key revocation checks passed.
+waiting for server to shut down.... done
+server stopped
+waiting for server to start.... done
+server started
+PostgreSQL restart retained one spend and one outstanding revoked grant
+{"artifact": "8052cc2b9bbe6342ecbb30e7efd1f1ee3739cf9384b545b53df9125a32924989", "events": 11, "execution_allowed": false, "historical_only": true}
+Checkpoint resume, duplicate delivery, offline reopen, expiry, revocation, scope and three tamper checks passed
+Authenticated mission, plan, key, tamper and revocation checks passed
+Authenticated desktop and mobile evidence view passed
+waiting for server to shut down.... done
+server stopped

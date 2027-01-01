@@ -131,3 +131,5 @@ Gate B blocked. Three worker tests skipped. Require approved hardware lifecycle 
 [Account and host evidence](../integration/p19/README.md). EC2 readback blocked. Template validation only. No qualified worker or independent QA.
 
 P19.1–6 exercised local PostgreSQL replay protection and a separate synthetic QA process. Hardware, administrative independence and failover remain open. See integration/p19/README.md.
+
+P20 adds process-separated QA with local keys. Require independent administrative control, Gate B, real grant-to-guest linkage and cross-host evidence recovery before promotion.

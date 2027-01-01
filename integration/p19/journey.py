@@ -77,42 +77,68 @@ async def run():
         mid_binding, "Active Pro accounts receive standard support", "development-p19"
     )
     mission = await c.detail(mid)
-    rehearsal = Rehearsal(Path(os.environ["WORKFLO_ROOT"]))
-    store = await rehearsal.attach(config, mission)
-    folder = store.directory
-    worker = store.worker
-    assert (
-        store.project(
-            config, {**mission, "expires": datetime.now(UTC) - timedelta(seconds=1)}
-        )["state"]
-        == "expired"
-    )
-    try:
-        build_api(
-            pool, config, (), Ed25519PrivateKey.generate(), {}, proposal_store=store
-        )
-    except ValueError as exc:
-        assert "synthetic" in str(exc)
+    if os.getenv("NEXUS_P20_HOME"):
+        from integration.p20.qualification import exercise
+
+        rehearsal = await exercise(config, mission, Path(os.environ["WORKFLO_ROOT"]))
+        try:
+            build_api(
+                pool,
+                config,
+                (),
+                Ed25519PrivateKey.generate(),
+                {},
+                proposal_store=rehearsal,
+            )
+        except ValueError as exc:
+            assert "synthetic" in str(exc)
+        else:
+            raise AssertionError("non-synthetic intake accepted")
+
     else:
-        raise AssertionError("non-synthetic intake accepted")
-    assert store.project(config, mission)["state"] == "rehearsed"
-    for mutation in ({"revoked": True}, {"digest": "changed"}, {"state": "cancelled"}):
-        assert store.project(config, {**mission, **mutation})["state"] == "unavailable"
-    assert (
-        ProofStore(folder, worker, worker).project(config, mission)["state"]
-        == "unavailable"
-    )
-    assert (
-        store.project(config.model_copy(update={"binding_id": uuid4()}), mission)[
-            "state"
-        ]
-        == "unavailable"
-    )
-    blob = folder / (str(mid) + ".json")
-    raw = blob.read_bytes()
-    blob.write_bytes(raw.replace(b"test_active_pro", b"test_active_bad"))
-    assert store.project(config, mission)["state"] == "unavailable"
-    blob.write_bytes(raw)
+        rehearsal = Rehearsal(Path(os.environ["WORKFLO_ROOT"]))
+        store = await rehearsal.attach(config, mission)
+        folder = store.directory
+        worker = store.worker
+        try:
+            build_api(
+                pool, config, (), Ed25519PrivateKey.generate(), {}, proposal_store=store
+            )
+        except ValueError as exc:
+            assert "synthetic" in str(exc)
+        else:
+            raise AssertionError("non-synthetic intake accepted")
+
+        assert (
+            store.project(
+                config, {**mission, "expires": datetime.now(UTC) - timedelta(seconds=1)}
+            )["state"]
+            == "expired"
+        )
+        assert store.project(config, mission)["state"] == "rehearsed"
+        for mutation in (
+            {"revoked": True},
+            {"digest": "changed"},
+            {"state": "cancelled"},
+        ):
+            assert (
+                store.project(config, {**mission, **mutation})["state"] == "unavailable"
+            )
+        assert (
+            ProofStore(folder, worker, worker).project(config, mission)["state"]
+            == "unavailable"
+        )
+        assert (
+            store.project(config.model_copy(update={"binding_id": uuid4()}), mission)[
+                "state"
+            ]
+            == "unavailable"
+        )
+        blob = folder / (str(mid) + ".json")
+        raw = blob.read_bytes()
+        blob.write_bytes(raw.replace(b"test_active_pro", b"test_active_bad"))
+        assert store.project(config, mission)["state"] == "unavailable"
+        blob.write_bytes(raw)
     app = build_api(
         pool,
         config,
@@ -151,7 +177,9 @@ async def run():
         if os.getenv("P19_SCREEN_DIR"):
             child = await asyncio.create_subprocess_exec(
                 "node",
-                "integration/p19/journey.mjs",
+                "integration/p20/journey.mjs"
+                if os.getenv("NEXUS_P20_HOME")
+                else "integration/p19/journey.mjs",
                 stdin=asyncio.subprocess.PIPE,
                 env={
                     k: os.environ[k]

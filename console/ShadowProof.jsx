@@ -1,3 +1,4 @@
+import EngineeringReview from "./EngineeringReview";
 import React from "react";
 import {
   GitPullRequest,
@@ -20,6 +21,7 @@ export default function ShadowProof({ proof, clock }) {
         </p>
       </section>
     );
+  if (proof.lines) return <EngineeringReview proof={proof} />;
   return (
     <section className="sp-proof" aria-label="Change verification">
       <div className="sp-title">

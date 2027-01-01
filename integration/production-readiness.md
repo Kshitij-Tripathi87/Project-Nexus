@@ -173,3 +173,5 @@ Baseline d7d73ff. See integration/p17/RELEASE.md and baseline.json. Gate B, isol
 P19 development added signed admission and a reproducible source overlay. Hardware qualification and independent QA remain blocked. [Results](../integration/p19/README.md#development-continuation--shadow-only).
 
 P19.1–6 added opt-in synthetic proposal evidence. The authenticated rehearsal preserves unproven QA and does not qualify Gate B. [Development results](p19/README.md#p191-through-p196--local-development-qualification).
+
+P20 remains NO-GO. [Engineering rehearsal](p20/README.md) uses pinned local packages and cannot satisfy deployment or production QA.
