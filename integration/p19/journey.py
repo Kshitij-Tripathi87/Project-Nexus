@@ -73,6 +73,13 @@ async def run():
             scope.project,
             scope.environment,
         )
+    if os.getenv("NEXUS_P22_HOME"):
+        from integration.p22.journey import exercise_lab
+        try:
+            await exercise_lab(pool, config, c, token)
+        finally:
+            await pool.close()
+        return
     mid = await c.create(
         mid_binding, "Active Pro accounts receive standard support", "development-p19"
     )

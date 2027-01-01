@@ -135,3 +135,5 @@ P19.1–6 exercised local PostgreSQL replay protection and a separate synthetic 
 P20 adds process-separated QA with local keys. Require independent administrative control, Gate B, real grant-to-guest linkage and cross-host evidence recovery before promotion.
 
 P21 uses a local, caller-driven queue and process-level seccomp policy. Independent key custody, real microVM qualification, distributed recovery and live deployment-to-review evidence remain open.
+
+P22 verifies static rules only. Gate B, independent QA administration, distributed scheduling and runtime verification remain open. Feedback has no execution authority.

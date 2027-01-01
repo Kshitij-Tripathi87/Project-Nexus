@@ -1,0 +1,14 @@
+waiting for server to start.... done
+server started
+12 concurrent clients, one spend. Reconnect, replay, tenant, downgrade and key revocation checks passed.
+waiting for server to shut down.... done
+server stopped
+waiting for server to start.... done
+server started
+PostgreSQL restart retained one spend and one outstanding revoked grant
+Authenticated browser: inspected caller, requested revision, verified 12 QA rows on desktop and mobile
+Background worker resumed persisted job. Three files indexed, 12 static QA cases, release QA still unproven.
+Rejected reader, author, expired step-up, stale receipt and execution request.
+Feedback persisted. Idempotent replay passed, conflicting feedback denied, mission version unchanged.
+waiting for server to shut down.... done
+server stopped
