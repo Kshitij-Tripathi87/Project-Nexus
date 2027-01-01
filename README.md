@@ -95,3 +95,6 @@ Run `npm test` for transition tests. After building, run `npx playwright install
 ## P28 offline research increment
 
 See [P28 qualification](integration/p28/README.md) for the twenty-case historical cohort, signed receipts, reference scores, model pins and reproduction steps. Hybrid function retrieval and the indexed statement protocol are opt-in CLI experiments. They do not activate autonomous execution or replace the existing authenticated console. P28 has not qualified repair accuracy, independent behavioral QA or production isolation. Keep shadow mode and production NO-GO.
+
+
+**P29 experimental repair intelligence:** [architecture, actual blind evaluation and limitations](integration/p29/README.md). 20 real inference cases, 5 static-valid candidates, 0 exact fixes; accuracy gate FAIL, Gate B still blocked. No production execution.
