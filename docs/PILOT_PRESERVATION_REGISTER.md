@@ -104,3 +104,5 @@ Rechecked the archived P17 mission at baseline 6f476a6 with stricter JUnit valid
 P19.1–6 preserved the P19 source baseline and signed historical evidence. New UI evidence is synthetic and does not alter the approval decision. See integration/p19/README.md.
 
 P20 preserves P19 at a288caf and pins Workflo 313f558. [Local evidence](../integration/p20/README.md) remains synthetic and outside release assurance.
+
+P21 retains Nexus 8ac7f1f and consumes Workflo 36ce7e1. [Reproduction](../integration/p21/README.md) covers scoped lease recovery and signed HTTP comparisons.

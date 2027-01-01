@@ -13,24 +13,45 @@ from nexus.engineering import Evidence, scope_of
 
 
 async def exercise(config, mission, worker):
-    home = Path(os.environ["NEXUS_P20_HOME"]).resolve()
+    multi = bool(os.getenv("NEXUS_P21_HOME"))
+    home = Path(os.getenv("NEXUS_P21_HOME") or os.environ["NEXUS_P20_HOME"]).resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not (home / "proposer.pub").exists():
         provision(home)
     scope = scope_of(config, mission)
+    session = Session
+    if multi:
+        from integration.p21.session import Session as Scheduled
+
+        session = Scheduled
+        queued = session(home, worker)
+        key = queued.enqueue(config, mission)
+        assert queued.queue.claim(key, 1) == 1
     initial = await asyncio.to_thread(
-        run, home, worker, config, mission, checkpoint_only=True
+        run, home, worker, config, mission, checkpoint_only=True, multi=multi
     )
     root = initial.path(scope)
     first = (root / "proposal.json").read_bytes()
     assert not (root / "bundle.json").exists()
-    rehearsal = Session(home, worker)
+    if multi:
+        assert queued.project(config, mission)["state"] == "unavailable"
+        await asyncio.sleep(1.05)
+    rehearsal = session(home, worker)
     store = await rehearsal.attach(config, mission)
     assert first == (root / "proposal.json").read_bytes()
     final = root / "bundle.json"
     original = final.read_bytes()
-    await Session(home, worker).attach(config, mission)
+    await session(home, worker).attach(config, mission)
     assert original == final.read_bytes()
+    if multi:
+        proof = rehearsal.project(config, mission)
+        assert proof["job"]["generation"] == 2 and proof["job"]["state"] == "complete"
+        assert (
+            not proof["execution_allowed"] and len(proof["investigation"]["files"]) == 2
+        )
+        print(
+            "Expired lease recovered at generation 2. Verified two files and one caller. Duplicate receipt unchanged."
+        )
     await asyncio.to_thread(
         subprocess.run,
         [sys.executable, "-B", "-m", "integration.p20.check", str(home)],

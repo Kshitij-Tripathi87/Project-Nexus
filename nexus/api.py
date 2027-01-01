@@ -696,6 +696,9 @@ def build_api(
         if proposal_store is not None:
             proof = await asyncio.to_thread(proposal_store.project, config, mission)
             if proof is not None:
+                if proof.get("job"):
+                    from nexus.lineage import graph
+                    proof["graph"] = graph(proof, data["assessment"])
                 data["proposal_proof"] = proof
         return result(req, data)
 

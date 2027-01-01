@@ -1,3 +1,4 @@
+import Lineage from "./Lineage";
 import ShadowProof from "./ShadowProof";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -531,7 +532,14 @@ export default function Incident({
           </button>
         ))}
       </nav>
-      {["overview","investigation","evidence"].includes(view) && <ShadowProof proof={m.proposal_proof} clock={clock} />}
+      {view === "evidence" && m.proposal_proof?.graph &&
+      clock < m.proposal_proof.expires * 1000 ? (
+        <Lineage proof={m.proposal_proof} />
+      ) : (
+        ["overview", "investigation", "evidence"].includes(view) && (
+          <ShadowProof proof={m.proposal_proof} clock={clock} />
+        )
+      )}
       <div className="ix-focus">
         <div>
           <UserRound />
