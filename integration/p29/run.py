@@ -12,7 +12,10 @@ import threading
 import time
 from pathlib import Path
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 from workflo_worker_host.repair_model import MODELS
 from workflo_worker_host.symbol_repair import apply, build
 
@@ -80,7 +83,9 @@ def read_result(process, timeout=240):
     return json.loads(value)
 
 
-def run(root, weights, out, size):
+def run(root, weights, out, size, profile="full"):
+    if profile not in {"full", "compact"}:
+        raise ValueError("profile")
     if os.geteuid() == 0:
         raise PermissionError("non-root")
     out.mkdir(mode=0o700, exist_ok=True)
@@ -96,13 +101,29 @@ def run(root, weights, out, size):
             for case in cases:
                 dest = out / (case["id"] + ".json")
                 if dest.exists():
-                    raise ValueError("already sealed")
+                    if profile != "compact":
+                        raise ValueError("already sealed")
+                    existing = json.loads(dest.read_text())
+                    Ed25519PublicKey.from_public_bytes(
+                        bytes.fromhex(existing["public"])
+                    ).verify(
+                        bytes.fromhex(existing["signature"]),
+                        encode(existing["body"]).encode(),
+                    )
+                    if (
+                        existing["body"]["case"] != case
+                        or existing["body"]["mode"] != "shadow"
+                        or existing["body"]["execution_allowed"] is not False
+                    ):
+                        raise ValueError("existing receipt scope")
+                    continue
                 body = {
                     "case": case,
                     "mode": "shadow",
                     "execution_allowed": False,
                     "model": MODELS[size],
                     "selected": [],
+                    "profile": profile,
                 }
                 started = time.monotonic()
                 try:
@@ -114,7 +135,11 @@ def run(root, weights, out, size):
                         for d in indexed["pool"]
                     ]
                     body["index"] = {k: v for k, v in indexed.items() if k != "pool"}
-                    payload = {"ticket": case["ticket"], "index": indexed}
+                    payload = {
+                        "ticket": case["ticket"],
+                        "index": indexed,
+                        "profile": profile,
+                    }
                     grant = {
                         "mode": "shadow",
                         "execution_allowed": False,
@@ -143,7 +168,11 @@ def run(root, weights, out, size):
                         or result["context"] != grant["context"]
                     ):
                         raise ValueError("response scope")
-                    body.update(selected=result["selected"], calls=result["records"])
+                    body.update(
+                        selected=result["selected"],
+                        calls=result["records"],
+                        proposed_edits=result["edits"],
+                    )
                     try:
                         patch = apply(
                             files,
@@ -186,4 +215,10 @@ def run(root, weights, out, size):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
+    run(
+        Path(sys.argv[1]),
+        Path(sys.argv[2]),
+        Path(sys.argv[3]),
+        sys.argv[4],
+        sys.argv[5] if len(sys.argv) == 6 else "full",
+    )

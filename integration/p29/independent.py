@@ -136,7 +136,7 @@ def run(root, folder, out):
     for case in cases:
         doc = json.loads((folder / (case["id"] + ".json")).read_text())
         try:
-            body = audit(snapshot(root, case), case, doc, pins[case["model"]])
+            body = audit(snapshot(root, case), case, doc, pins[case["id"]])
         except Exception as exc:  # noqa: BLE001
             body = {
                 "case": case["id"],

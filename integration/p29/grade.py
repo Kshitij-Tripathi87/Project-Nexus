@@ -30,10 +30,10 @@ def grade(root, folder, qa_folder):
         verifier.verify(bytes.fromhex(q["signature"]), encode(q["body"]).encode())
         if q["body"]["proposal"] != digest(doc) or q["body"]["case"] != cid:
             raise ValueError("QA binding")
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(keys[case["model"]])).verify(
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(keys[case["id"]])).verify(
             bytes.fromhex(doc["signature"]), encode(doc["body"]).encode()
         )
-        if doc["public"] != keys[case["model"]] or doc["body"]["case"] != case:
+        if doc["public"] != keys[case["id"]] or doc["body"]["case"] != case:
             raise ValueError("proposal binding")
         sealed.append((case, doc, q))
     for case, doc, q in sealed:
@@ -47,7 +47,7 @@ def grade(root, folder, qa_folder):
         body = doc["body"]
         checked = q["body"]
         if checked["static"] != "FAIL" and checked != audit(
-            old, case, doc, keys[case["model"]]
+            old, case, doc, keys[case["id"]]
         ):
             raise ValueError("independent audit mismatch")
         if body.get("snapshot") != digest(old):
