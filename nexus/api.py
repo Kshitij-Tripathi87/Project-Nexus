@@ -29,6 +29,12 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
 
+class LabReview(Strict):
+    action: Literal["endorse", "revise", "reject"]
+    receipt: str = Field(pattern=r"^[a-f0-9]{64}$")
+    note: str = Field(min_length=4, max_length=400, pattern=r"^[^\x00-\x1f]+$")
+
+
 class Grant(Strict):
     actor: UUID
     audience: Literal["nexus.v1"]
@@ -217,7 +223,10 @@ def build_api(
     execution=None,
     managed=None,
     proposal_store=None,
+    repair_lab=None,
 ):
+    if repair_lab is not None and (not synthetic or managed or config.policy or engines):
+        raise ValueError("Repair lab requires detached synthetic mode")
     if proposal_store is not None and not synthetic:
         raise ValueError("Development proofs require a synthetic deployment")
     api = FastAPI(title="Nexus mission API", version="1", docs_url=None, redoc_url=None)
@@ -667,6 +676,22 @@ def build_api(
         except Conflict:
             raise Problem(404, "MISSION_NOT_FOUND") from None
 
+    if repair_lab is not None:
+        @api.post(prefix + "/missions/{mid}/repair-feedback")
+        async def lab_feedback(req: Request, mid: UUID, body: LabReview, g: Grant = identity):
+            if not authorized(g) or not config.enabled:
+                raise Problem(403, "REVIEWER_REQUIRED")
+            async with coordinator(g.actor).transaction() as db:
+                mission = await coordinator(g.actor, db).detail(mid)
+                if not mission["events"] or str(mission["events"][0]["actor"]) == str(g.actor):
+                    raise Problem(403, "SEPARATE_REVIEWER_REQUIRED")
+                decision = body.model_copy(update={"actor": str(g.actor)})
+                state = await asyncio.to_thread(repair_lab.inspect, config, mission, decision)
+                saved = (state or {}).get("decision")
+                if not saved or any(saved[k] != v for k, v in {**body.model_dump(), "actor": str(g.actor)}.items()):
+                    raise Problem(409, "STALE_OR_REVIEWED")
+                return result(req, saved)
+
     @api.get(prefix + "/missions/{mid}")
     async def detail(req: Request, mid: UUID, g: Grant = identity):
         async with coordinator(g.actor).transaction(snapshot=True) as db:
@@ -693,6 +718,10 @@ def build_api(
             and mission["result"]["handrail"].get("change")
         ):
             data["review_target"] = config.policy.customer_id
+        if repair_lab is not None:
+            lab = await asyncio.to_thread(repair_lab.inspect, config, mission)
+            if lab is not None:
+                data["repair_lab"] = lab
         if proposal_store is not None:
             proof = await asyncio.to_thread(proposal_store.project, config, mission)
             if proof is not None:

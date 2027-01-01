@@ -177,3 +177,5 @@ P19.1–6 added opt-in synthetic proposal evidence. The authenticated rehearsal 
 P20 remains NO-GO. [Engineering rehearsal](p20/README.md) uses pinned local packages and cannot satisfy deployment or production QA.
 
 P21 remains NO-GO. [Synthetic rehearsal](p21/README.md) grants no deployment, production QA or business action authority.
+
+P22 remains NO-GO. [Static lab](p22/README.md) runs on disposable data only, outside the customer control plane.

@@ -1,3 +1,4 @@
+import RepairLab from "./RepairLab";
 import Lineage from "./Lineage";
 import ShadowProof from "./ShadowProof";
 import React, { useEffect, useRef, useState } from "react";
@@ -532,6 +533,7 @@ export default function Incident({
           </button>
         ))}
       </nav>
+      {m.repair_lab && ["overview", "investigation", "evidence"].includes(view) && <RepairLab key={m.mission_id} m={m} me={me} request={request} reload={reload} clock={clock} view={view} />}
       {view === "evidence" && m.proposal_proof?.graph &&
       clock < m.proposal_proof.expires * 1000 ? (
         <Lineage proof={m.proposal_proof} />
