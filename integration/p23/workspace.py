@@ -127,12 +127,15 @@ class Workspace(Lab):
         self.record(root, key, "QA", "Returned signed comparison")
         return output
 
+    def instruction(self, note):
+        return TEMPLATES.get(note)
+
     def next_scope(self, scope, receipt, note, actor):
         return {
             **scope,
             "root": digest(scope),
             "parent": receipt,
-            "instruction": TEMPLATES[note],
+            "instruction": self.instruction(note),
             "reviewer": actor,
         }
 
@@ -150,7 +153,11 @@ class Workspace(Lab):
         )
 
     def _inspect(self, config, m, decision):
-        if decision and decision.action == "revise" and decision.note not in TEMPLATES:
+        if (
+            decision
+            and decision.action == "revise"
+            and not self.instruction(decision.note)
+        ):
             return None
         first = super()._inspect(config, m, None)
         if not first or not first.get("report"):
@@ -172,6 +179,9 @@ class Workspace(Lab):
         )
         if current.get("report"):
             current["previous"] = first["report"]["changes"][0]["source"]
+            current["previous_files"] = {
+                c["file"]: c["source"] for c in first["report"]["changes"]
+            }
         return current
 
     def find(self, config, mission, query):

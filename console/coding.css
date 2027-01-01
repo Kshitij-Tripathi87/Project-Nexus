@@ -280,3 +280,55 @@
     border-top: 1px solid var(--nx-line);
   }
 }
+.nn-banner,
+.nn-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.nn-banner {
+  margin: -2px 0 15px;
+  font-size: 12px;
+}
+.nn-banner span {
+  color: var(--nx-accent);
+}
+.nn-banner small:last-child {
+  margin-left: auto;
+  font-family: monospace;
+}
+.nn-metrics {
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--nx-line);
+}
+.nn-metrics > div {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.nn-metrics strong {
+  font-size: 21px;
+  font-weight: 550;
+}
+.cw .nn-cases > div {
+  grid-template-columns: 1.2fr 1fr 1fr 1fr 1fr;
+}
+.cw-review textarea + small {
+  display: block;
+  margin: 0 0 12px;
+}
+@container (max-width:540px) {
+  .nn-banner {
+    gap: 4px;
+  }
+  .nn-banner small:last-child {
+    margin-left: 0;
+  }
+  .nn-cases {
+    overflow: auto;
+  }
+  .cw .nn-cases > div {
+    min-width: 455px;
+  }
+}

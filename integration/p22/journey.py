@@ -23,11 +23,20 @@ from nexus.engineering import scope_of
 async def exercise_lab(pool, config, c, reader):
     home = Path(os.environ["NEXUS_P22_HOME"]).resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    mid = await c.create(config.binding_id, INTENT, "dispatch-p22")
+    neural = os.getenv("NEXUS_P24") == "1"
+    if neural:
+        from integration.p24.benefits import Benefits
+    mid = await c.create(
+        config.binding_id,
+        Benefits.intent if neural else INTENT,
+        "dispatch-p24" if neural else "dispatch-p22",
+    )
     mission = await c.detail(mid)
     scope = digest(scope_of(config, mission))
     repo = Path.cwd()
-    if os.getenv("NEXUS_P23") == "1":
+    if neural:
+        profile = Benefits
+    elif os.getenv("NEXUS_P23") == "1":
         from integration.p23.workspace import Workspace
 
         profile = Workspace
@@ -88,12 +97,19 @@ async def exercise_lab(pool, config, c, reader):
             data = response.json()["data"]
             proof = data["repair_lab"]
             assert proof["state"] == "ready" and proof["execution_allowed"] is False
-            assert (
-                proof["report"]["ranking"][0] == "fees.py" and len(proof["rows"]) == 12
-            )
+            if neural:
+                assert (
+                    sorted(proof["report"]["ranking"]) == ["credits.py", "fees.py"]
+                    and len(proof["rows"]) == 40
+                )
+            else:
+                assert (
+                    proof["report"]["ranking"][0] == "fees.py"
+                    and len(proof["rows"]) == 12
+                )
             assert data["assessment"]["qa"] == "unproven"
             print(
-                "Background worker resumed persisted job. Three files indexed, 12 static QA cases, release QA still unproven."
+                f"Background worker resumed persisted job. Three files indexed, {len(proof['rows'])} static QA cases, release QA still unproven."
             )
             feedback = path + "/repair-feedback"
             body = {
@@ -118,7 +134,10 @@ async def exercise_lab(pool, config, c, reader):
                 "Rejected reader, author, expired step-up, stale receipt and execution request."
             )
             if profile != Lab:
-                from integration.p23.check import qualify
+                if neural:
+                    from integration.p24.check import qualify
+                else:
+                    from integration.p23.check import qualify
 
                 if not os.getenv("P22_INTERACTIVE"):
                     await qualify(
