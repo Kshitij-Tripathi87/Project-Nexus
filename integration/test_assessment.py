@@ -328,6 +328,33 @@ def test_staging_receipt_scope_revocation_and_expiry(tmp_path, monkeypatch):
     assert assess(cfg, facts, 125)["state"] == "unavailable"
 
 
+@pytest.mark.parametrize(
+    ("now", "observed", "wait", "state"),
+    [(100, 102, [2.1], "matched"), (100, 106, [], "expired"), (180, 0, [], "expired")],
+)
+def test_observer_relay_waits_for_small_clock_lead(monkeypatch, now, observed, wait, state):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from integration import kms_feed
+    from nexus.canonical import sign
+
+    clock = iter((now, observed))
+    sleeps = []
+    monkeypatch.setattr(kms_feed, "time", SimpleNamespace(time=lambda: next(clock), sleep=sleeps.append))
+    signer = Ed25519PrivateKey.generate()
+    pin = signer.public_key().public_bytes_raw().hex()
+    receipt = sign({
+        "subject": "mission",
+        "purpose": "nexus.stage.v1",
+        "observed": observed,
+        "generation": "a" * 32,
+        "result": "matched",
+        "report": "b" * 64,
+    }, signer)
+    assert kms_feed.verify_for_publish(receipt, pin, "mission")["state"] == state
+    assert sleeps == wait
+
+
 def test_durable_high_water_mark(tmp_path):
     import pytest
 
