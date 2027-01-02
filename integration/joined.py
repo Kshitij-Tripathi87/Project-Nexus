@@ -34,7 +34,6 @@ OUT = ROOT / ".engines"
 SHA = "9782c2bd62de38c40d6e1b94506ea85b807cd2df"
 REPO = "Kshitij-Tripathi87/workflo"
 RUN = 52728410413
-TMP = Path(sys.argv[1]).resolve()
 
 
 def node_environment():
@@ -97,11 +96,11 @@ def checked_handrail():
 
 
 @asynccontextmanager
-async def handrail():
+async def handrail(tmp):
     tests = await asyncio.to_thread(checked_handrail)
-    script = TMP / "joined.mts"
+    script = tmp / "joined.mts"
     script.write_bytes((ROOT / "integration/joined.mts").read_bytes())
-    modules = TMP / "node_modules"
+    modules = tmp / "node_modules"
     if os.name == "nt":
         await asyncio.to_thread(
             subprocess.run,
@@ -128,7 +127,7 @@ async def handrail():
         str(tests.parent),
         stdin=-1,
         stdout=-1,
-        env={**node_environment(), "HOME": str(TMP), "LOCALAPPDATA": str(TMP)},
+        env={**node_environment(), "HOME": str(tmp), "LOCALAPPDATA": str(tmp)},
     )
     try:
         info = json.loads(await asyncio.wait_for(child.stdout.readline(), 30))
@@ -343,7 +342,7 @@ async def main(routing):
         regression = summarize(reports, suite, case)
         regression["routing"] = routing
         async with (
-            handrail() as (hr, info),
+            handrail(TMP) as (hr, info),
             asyncpg.create_pool(
                 os.environ["NEXUS_TEST_DSN"], min_size=1, max_size=5
             ) as pool,
@@ -716,6 +715,7 @@ async def browse(url, tokens, mid):
 
 
 if __name__ == "__main__":
+    TMP = Path(sys.argv[1]).resolve()
     from integration.tier_stage import stage
 
     if not __debug__:

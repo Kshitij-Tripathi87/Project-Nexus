@@ -303,6 +303,26 @@ def verify_assessment(packet, public, identity):
     return a
 
 
+def _valid_record_transition(event, previous):
+    action = event["result"].get("action")
+    status = event["status"]
+    if action in ("attach", "refresh"):
+        return (
+            (action == "attach") == (previous is None)
+            and status == "pending"
+            and event["actor"] == event["proposer"]
+        )
+    return (
+        action in ("agree", "disagree")
+        and status in (action, "stale")
+        and previous is not None
+        and previous["status"] == "pending"
+        and previous["preview"] == event["preview"]
+        and previous["proposer"] == event["proposer"]
+        and event["actor"] != event["proposer"]
+    )
+
+
 def verify_records(packet, public, identity):
     """Verify a point-in-time journal. No claim about current provider state."""
     body = {k: v for k, v in packet.items() if k != "signature"}
@@ -327,6 +347,8 @@ def verify_records(packet, public, identity):
     latest = {}
     for event in record["history"]:
         slot = event["slot"]
+        if type(slot) is not int or not 1 <= slot <= group["expected"]:
+            raise ValueError("Broken record history")
         previous = latest.get(slot)
         if (
             event["revision"] != (previous["revision"] + 1 if previous else 1)
@@ -334,15 +356,7 @@ def verify_records(packet, public, identity):
             or event["result"]["mission"] != identity["mission"]
             or event["result"]["status"] != event["status"]
             or (previous and previous["preview"]["id"] != event["preview"]["id"])
-            or (
-                event["status"] in ("agree", "disagree")
-                and (
-                    not previous
-                    or previous["status"] != "pending"
-                    or previous["preview"] != event["preview"]
-                    or previous["proposer"] == event["actor"]
-                )
-            )
+            or not _valid_record_transition(event, previous)
         ):
             raise ValueError("Broken record history")
         latest[slot] = event

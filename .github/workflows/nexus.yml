@@ -24,7 +24,7 @@ jobs:
         working-directory: synthetic/support_tier
         run: python -m pytest -q tests
       - name: Check contracts and dispatch rules
-        run: python -m pytest -q integration/test_dispatch.py integration/test_p1.py integration/test_observe.py integration/test_audit.py integration/test_assessment.py
+        run: python -m pytest -q integration/test_dispatch.py integration/test_p1.py integration/test_observe.py integration/test_audit.py integration/test_record_journal.py integration/test_assessment.py
       - name: Verify archived P28 receipts and reject altered permissions
         run: python -m pytest -q integration/p28/test_receipts.py
       - name: Verify archived P29 evaluation and QA evidence
@@ -40,6 +40,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/.qualified-workflo/worker/src:${{ github.workspace }}/.qualified-workflo/packages/workflo-schema/src:${{ github.workspace }}
         run: python -m pytest -q integration/p30/test_context_evidence.py integration/p30/test_qa_authority.py integration/p29/test_independent.py integration/test_isolation.py
+      - name: Install pinned receipt schema for PostgreSQL child processes
+        run: python -m pip install --no-deps ./.qualified-workflo/packages/workflo-schema
       - name: Exercise PostgreSQL saga and restore with simulated engine responses
         run: |
           export PG_BIN="$(pg_config --bindir)"

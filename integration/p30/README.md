@@ -55,3 +55,25 @@ For the optional isolated PostgreSQL and identity browser checks, install a disp
 4. Only after Gate B, run candidate and baseline behavioral QA in separate isolated workers; enforce independent signing custody. Reject substituted/stale artifacts.
 5. Rehearse an authenticated mission with live scoped Workflo, Handrail shadow previews and qualified deployment evidence. Keep all five target records unchanged. Repeat with expiration and lost response.
 6. Review tenant isolation and enterprise identity, threat model, dependency and operational security independently before a customer-data pilot. No production readiness claim.
+
+### Shadow journal and operator qualification follow-up
+
+This change follows Nexus `3bac4ec`. The offline verifier now checks that every journal action agrees with its outcome. Initial attach and subsequent refresh identify the proposing actor. Review feedback and stale review attempts preserve the preview and proposer and require a different actor. Five correctly signed but inconsistent example journals initially passed verification. All five now raise a history error. Both valid feedback outcomes and both stale-review outcomes retain coverage.
+
+From an activated virtual environment, run `npm run test:identity` with PG_BIN and CHROME_PATH set to local development binaries. All eight existing npm commands that launch Python now resolve the active environment, with a repository .venv fallback. Qualification ran on Linux. Windows execution is pending.
+
+- Two complete authenticated fixture browser runs passed in 75.42 and 73.99 seconds under the existing 110-second limit. Each covered five feedback decisions, stale C, individual refresh, exported journal verification, session revocation, and logout. The second used the updated npm entry point and verifier.
+- Full Handrail security suite at 16784be with real PostgreSQL 16.16, one worker and unchanged test and hook deadlines: **79 passed**. All 21 files passed. This covers ten tenants sharing four pooled connections. Parallel capacity remains unqualified.
+- The Workflo P30 CI log records **240 passed, 3 skipped** for worker/tests. Local AF_UNIX binding remains restricted. CI run 53188136020, job 164707049152.
+- Real Nexus PostgreSQL regression: **49 passed** after installing the pinned Workflo schema in the active virtual environment. The child test process imports the installed package to exercise signed receipt scope, replay rejection and QA storage. Schema replay and logical restore passed for 42 tables. For a local database run, install it with `python -m pip install --no-deps "$WORKFLO_ROOT/packages/workflo-schema"`.
+- Native component rehearsal: Workflo's pinned probe ran the original active-Pro case (one failure, seven controls passed) and candidate (eight passed). The fixed artifact served on loopback. The pinned Handrail staging adapter issued six native previews including the dispatch check. Five distinct customer previews matched the affected set, all target rows were unchanged, and the outbox contained zero non-preview tasks.
+- Browser flow uses the existing identity and engine fixtures. The native rehearsal uses actual Workflo probe and Handrail services with synthetic data. Generating a candidate inside qualified KVM, observing the external deployment, and completing independent behavioral QA still require release infrastructure.
+
+To repeat the native rehearsal, set up the clean Handrail P12 worktree and build its packages using integration/P12-qualification.md. Use full Nexus history, activate the development venv, install PyYAML with integration/constraints.txt, and run from the Nexus repository:
+
+```bash
+export PYTHONPATH="$WORKFLO_ROOT/packages/probe-engine/src:$PWD"
+python -m integration.native_shadow_check
+```
+
+The script validates the pinned synthetic inputs, starts disposable local services and removes its temporary artifacts after completion. The staging Handrail pin ca81267 and the full security-suite pin 16784be are separate qualification targets.
