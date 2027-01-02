@@ -1,5 +1,11 @@
 # Paid-account incident · AWS shadow qualification
 
+## Provisioning status · 2027-01-02
+
+The staging account now has `NexusWorkfloManagedNode` and `NexusQAManagedNode` with matching, unattached instance profiles, plus `NexusStagingEvidenceReader` and `NexusStagingObserverRelay`. All are under the IAM path `/nexus/staging/`. Readback matched their intended trust and permissions. The evidence reader and relay trust the existing staging operator role for this bootstrap. Their sessions passed nine synthetic staging checks and renewed the signed observer receipt for the prior rehearsal challenge. These sessions did not establish independent administrative custody or open a new mission.
+
+EC2 rejected the image, VPC and subnet inventory calls with `AuthFailure`. The available inventory exposed neither an approved AMI nor a private SSM path for either host. Host launch, host-specific operator grants and signing authorities remain pending. The account owner needs to supply an EC2-capable staging role, approved baked AMI and release digest, private subnet and management endpoint security group, and the separate operator and signer principals. EC2 launch authorization should allow `iam:PassRole` on the two provisioned managed-node roles only. Evidence is retained in `.engines/aws-role-provision-1798869994`. Manifest SHA-256 `d90224795e27b6d22c5cc7aad863df59fc5840a4be36d826a6b81c170ae80dbe`.
+
 ## Provision two separate host identities
 
 Use two disposable Linux x86-64 `m8i.xlarge` instances in `ap-south-1` with `CpuOptions.NestedVirtualization=enabled`. Each has 4 vCPUs and 16 GiB of RAM. Use a release-approved Ubuntu 24.04 LTS x86-64 AMI with Python 3.12, a current SSM Agent, KVM modules, cgroup v2 and `nft`. Use 64 GiB encrypted gp3 per host as the initial lab allocation. Mumbai offered this instance type in `ap-south-1a`, `ap-south-1b` and `ap-south-1c` at intake. Choose the private subnet in an AZ that already has the approved management path. The compute size and disk allocation are lab choices. Actual capacity and isolation are acceptance checks. [EC2 nested virtualization](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nested-virtualization.html)
