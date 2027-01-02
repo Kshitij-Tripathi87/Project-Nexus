@@ -11,6 +11,17 @@ from pathlib import Path
 from nexus.stage_guard import validate
 
 
+def verify_for_publish(receipt, pin, expected):
+    now = time.time()
+    gate = validate(receipt, pin, expected, now, [])
+    lead = receipt["observed"] - now
+    if gate["state"] == "expired" and 0 < lead <= 5:
+        # Wait for the signed validity window to open. Never expand that window.
+        time.sleep(lead + 0.1)
+        gate = validate(receipt, pin, expected, time.time(), [])
+    return gate
+
+
 def main():
     import boto3
     from botocore.config import Config
@@ -47,7 +58,7 @@ def main():
             if result.get("FunctionError") or result["ExecutedVersion"] != "1":
                 raise ValueError("Observer failed")
             receipt = json.loads(result["Payload"].read(8192))
-            gate = validate(receipt, pin, expected, time.time(), [])
+            gate = verify_for_publish(receipt, pin, expected)
             if "receipt" not in gate:
                 raise ValueError("Expired")
             with tempfile.NamedTemporaryFile(mode="w", dir=root, delete=False) as tmp:

@@ -18,6 +18,7 @@ CP = ROOT / ".engines/workflo/apps/control-plane"
 
 def run():
     joined_local = sys.argv[1:] == ["--joined-local"]
+    joined = joined_local or sys.argv[1:] == ["--joined"]
     identity_browser = sys.argv[1:] == ["--identity-browser"]
     review_browser = sys.argv[1:] == ["--review-browser"]
     standalone = identity_browser or review_browser or sys.argv[1:] == ["--nexus"]
@@ -32,7 +33,7 @@ def run():
     tools = Path(configured).resolve(strict=True)
     password = secrets.token_hex(24)
     with tempfile.TemporaryDirectory(
-        dir=None if standalone or joined_local else ROOT / ".engines"
+        dir=None if standalone or joined else ROOT / ".engines"
     ) as tmp:
         folder = Path(tmp)
         data = folder / "db"
@@ -194,7 +195,7 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            if joined_local or sys.argv[1:] == ["--joined"]:
+            if joined:
                 command = [sys.executable, "-m", "integration.joined", tmp]
                 if joined_local:
                     command.append("--local-observation")

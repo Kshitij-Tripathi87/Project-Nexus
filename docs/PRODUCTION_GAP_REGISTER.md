@@ -171,6 +171,8 @@ The [shadow review recovery increment](../integration/production-readiness.md#sh
 
 The [native shadow incident handoff](../integration/production-readiness.md#native-shadow-incident) tracks native engine evidence separately from independent QA, deployment identity and customer access.
 
+The [fresh AWS-staged shadow review](../integration/production-readiness.md#fresh-aws-staged-shadow-review) matched a mission-bound observer receipt and retained five synthetic reviews with zero writes. Gate B, independent QA and separately administered provider verification remain open. The [AWS handoff](../integration/p19/AWS_SHADOW_HANDOFF.md) specifies the two host identities, role boundaries and evidence still needed.
+
 Workflo 2b96dcd (draft PR #192) introduces bounded read-only context and stricter anchor validation. Nexus rejects QA role-key reuse and non-shadow or ambiguous signature metadata. On the previously studied P29 cohort, complete changed-line coverage rose from 0/20 to 12/20; this is not a fresh blind run or repair-success result. P29 accuracy gate remains FAIL. Selected Nexus regression: 116 passed; real disposable PostgreSQL: 48 passed, 1 skipped, schema replay and restore 42 tables. Full Workflo suite: 230 passed, 10 baseline-reproduced AF_UNIX host restriction failures, 3 skipped. No new inference or historical code execution. Gate B, independent custody, behavioral historical QA, customer access and production execution remain blocked. See integration/p30/README.md for reproducibility and limitations.
 
 ### P30 shadow review follow-up
