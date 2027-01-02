@@ -382,17 +382,33 @@ function Console({managed,onAccess,onLogout,expired}) {
     setQuery("");
     setError("");
   }
-  async function request(path, options = {}) {
+  async function request(path, { retryOnTransportError = false, ...options } = {}) {
     const sessionToken = token.current;
-    const timeout = AbortSignal.timeout(
-      path.startsWith("demo/") && options.method === "POST" ? 55000 : path.endsWith("/delivery") ? 40000 : 15000,
-    );
-    const response = await fetch("/nexus/v1/" + path, {
-      ...options,
-      redirect: "error",
-      signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
-      headers: { ...(managed ? {"X-Nexus-CSRF":managed.csrf} : {Authorization:"Bearer " + token.current}), ...options.headers },
-    });
+    const sessionEpoch = epoch.current;
+    const initialRoute = location.hash;
+    function send() {
+      const timeout = AbortSignal.timeout(
+        path.startsWith("demo/") && options.method === "POST" ? 55000 : path.endsWith("/delivery") ? 40000 : 15000,
+      );
+      return fetch("/nexus/v1/" + path, {
+        ...options,
+        redirect: "error",
+        signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+        headers: { ...(managed ? {"X-Nexus-CSRF":managed.csrf} : {Authorization:"Bearer " + sessionToken}), ...options.headers },
+      });
+    }
+    let response;
+    try {
+      response = await send();
+    } catch (error) {
+      if (
+        !retryOnTransportError ||
+        !(error instanceof TypeError || error.name === "TimeoutError") ||
+        sessionEpoch !== epoch.current || sessionToken !== token.current ||
+        initialRoute !== location.hash || options.signal?.aborted
+      ) throw error;
+      response = await send();
+    }
     if (sessionToken !== token.current || options.signal?.aborted)
       throw new DOMException("Session changed", "AbortError");
     if (response.status === 401 || (managed && response.status===403 && path==="me")) {

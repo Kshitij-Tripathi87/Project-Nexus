@@ -3,6 +3,8 @@
 import asyncio
 import html
 import socket
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,6 +17,12 @@ from fastapi.responses import HTMLResponse
 
 from integration.test_identity import tenant_pair  # noqa: F401
 from nexus.managed import managed_api
+
+if sys.platform == "win32":
+    # The proactor can lose the server detach notification on TLS reset.
+    @pytest.fixture(scope="session")
+    def event_loop_policy():
+        return asyncio.WindowsSelectorEventLoopPolicy()
 
 
 @pytest.mark.asyncio
@@ -152,11 +160,12 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
             async with asyncio.timeout(10):
                 while not server.started:
                     await asyncio.sleep(0.05)
-            child = await asyncio.create_subprocess_exec(
-                "node", "integration/identity.mjs", origin
+            # Windows selector loops do not support asyncio subprocess transports.
+            child = await asyncio.to_thread(
+                subprocess.Popen, ["node", "integration/identity.mjs", origin]
             )
             try:
-                assert await asyncio.wait_for(child.wait(), 110) == 0
+                assert await asyncio.to_thread(child.wait, timeout=110) == 0
                 from pathlib import Path
 
                 from nexus.assurance import parse, verify
@@ -229,6 +238,10 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                             encode(snapshot).encode(),
                         )
                         record = snapshot["record"]
+                        assert [
+                            event["status"] for event in record["history"]
+                            if event["slot"] == 1
+                        ] == ["pending", "agree"]
                         assert digest(record) == snapshot[
                             "record_digest"
                         ] and "cus_demo" not in encode(record)
@@ -302,9 +315,9 @@ async def test_managed_browser(tenant_pair, tmp_path):  # noqa: F811
                     ),
                 )
             finally:
-                if child.returncode is None:
+                if child.poll() is None:
                     child.kill()
-                    await child.wait()
+                    await asyncio.to_thread(child.wait, timeout=5)
         finally:
             server.should_exit = True
             await asyncio.wait_for(run, 10)

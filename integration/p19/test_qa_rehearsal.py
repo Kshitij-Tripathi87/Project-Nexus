@@ -1,9 +1,18 @@
 """Real pinned application executions and negative receipt checks."""
 
+import hashlib
+
 import pytest
 from cryptography.exceptions import InvalidSignature
 
+from integration.lambda_package import package
 from integration.p19.qa_rehearsal import rehearse, run_case, verify
+
+
+def test_package_matches_published_staging_digest():
+    assert hashlib.sha256(package()).hexdigest() == (
+        "8052cc2b9bbe6342ecbb30e7efd1f1ee3739cf9384b545b53df9125a32924989"
+    )
 
 
 def test_independent_replay(tmp_path, capsys):

@@ -9,7 +9,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { buildControlPlaneApp } from "@handrail/control-plane-api";
@@ -363,16 +363,21 @@ try {
   process.stdin.resume();
   await once(process.stdin, "end");
   server.close();
-  assert.deepEqual(target(), before);
-  assert.equal(
-    cpDb
-      .prepare(
-        "SELECT count(*) AS n FROM outbox_events WHERE task_type!='PREVIEW'",
-      )
-      .get().n,
-    0,
-  );
+  const after = target();
+  assert.deepEqual(after, before);
+  const nonPreview = cpDb
+    .prepare("SELECT count(*) AS n FROM outbox_events WHERE task_type!='PREVIEW'")
+    .get().n;
+  assert.equal(nonPreview, 0);
   assert.equal(paths.size, 6);
+  writeFileSync(resolve(dir, "shadow-readback.json"), JSON.stringify({
+    mode: "disposable_shadow",
+    previews: paths.size,
+    rows: after.length,
+    before_digest: sha256Hex(before),
+    after_digest: sha256Hex(after),
+    non_preview_tasks: nonPreview,
+  }));
   console.error(
     "Handrail: 6 native previews, 5 unchanged target rows, 0 non-preview tasks",
   );

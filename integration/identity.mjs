@@ -340,7 +340,27 @@ try {
       await press("Agree with preview")
       await reviewer.locator(".ix-head strong.ix-agree").waitFor()
     }
+    const reviewRequests = []
+    const reviewRoute = "**/nexus/v1/missions/*/records"
+    const loseFirstResponse = async route => {
+      const request = route.request()
+      assert.equal(request.method(), "POST")
+      reviewRequests.push([request.headers()["idempotency-key"], request.postData()])
+      if (reviewRequests.length === 1) {
+        const committed = await route.fetch({maxRetries: 0})
+        assert.equal(committed.status(), 200)
+        assert.equal((await committed.json()).data.status, "agree")
+        await route.abort("connectionreset")
+      } else {
+        await route.continue()
+      }
+    }
+    await reviewer.route(reviewRoute, loseFirstResponse)
     await feedback()
+    await reviewer.unroute(reviewRoute, loseFirstResponse)
+    assert.equal(reviewRequests.length, 2)
+    assert.ok(reviewRequests[0][0])
+    assert.deepEqual(reviewRequests[0], reviewRequests[1])
     await press("Next record")
     await feedback()
     await press("Next record")
