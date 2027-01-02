@@ -1,0 +1,6 @@
+# Preserve the committed bytes of signed evidence and its hashed attachments.
+/integration/p19/evidence/** -text
+/integration/p29/synthetic-qa/** -text
+/integration/p30/evidence/** -text
+# The staging package includes this entry point byte for byte.
+/synthetic/support_tier/lambda_entry.py -text

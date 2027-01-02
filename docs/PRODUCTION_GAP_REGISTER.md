@@ -167,6 +167,8 @@ Workflo 50f0559 and integration/p29 add AST module/class/function/statement inde
 
 ## P30 · Adaptive context and QA authority hardening
 
+The [shadow review recovery increment](../integration/production-readiness.md#shadow-review-recovery-following-p30) covers lost browser responses, duplicate review recovery and expired preview rejection with disposable fixtures. A live scoped Workflo and Handrail journey with independent QA and independently observed deployment, blind repair evaluation, Gate B and customer shadow qualification remain open.
+
 Workflo 2b96dcd (draft PR #192) introduces bounded read-only context and stricter anchor validation. Nexus rejects QA role-key reuse and non-shadow or ambiguous signature metadata. On the previously studied P29 cohort, complete changed-line coverage rose from 0/20 to 12/20; this is not a fresh blind run or repair-success result. P29 accuracy gate remains FAIL. Selected Nexus regression: 116 passed; real disposable PostgreSQL: 48 passed, 1 skipped, schema replay and restore 42 tables. Full Workflo suite: 230 passed, 10 baseline-reproduced AF_UNIX host restriction failures, 3 skipped. No new inference or historical code execution. Gate B, independent custody, behavioral historical QA, customer access and production execution remain blocked. See integration/p30/README.md for reproducibility and limitations.
 
 ### P30 shadow review follow-up

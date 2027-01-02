@@ -411,6 +411,7 @@ export default function Incident({
         retry.current = { body, key: crypto.randomUUID() };
       const r = await request(path, {
         method: "POST",
+        retryOnTransportError: true,
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": retry.current.key,

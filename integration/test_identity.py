@@ -1260,6 +1260,8 @@ async def test_integration_app_response(tenant_pair):
 
 @pytest.mark.asyncio
 async def test_record_set(tenant_pair):
+    from datetime import UTC, datetime, timedelta
+
     from pydantic import ValidationError
 
     from nexus.canonical import digest, encode
@@ -1302,6 +1304,11 @@ async def test_record_set(tenant_pair):
 
     before = await facts()
     await post(peer, "attach", status=403)
+    expiry = fixture.end
+    fixture.end = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    await post(eng, "attach", status=409)
+    assert (await facts())["record_set"] is None
+    fixture.end = expiry
     await post(eng, "attach")
     inbox = "/nexus/v1/record-inbox"
     assert (await peer.get(inbox)).json()["data"][0]["counts"]["pending"] == 5
