@@ -20,6 +20,7 @@ npm run build
 if [[ "${NEXUS_TEST_LOCAL_DB:-0}" == 1 ]]; then
   : "${PG_BIN:?Set PG_BIN to a local PostgreSQL 16 bin directory}"
   : "${CHROME_PATH:?Set CHROME_PATH to an installed Chromium executable}"
+  python -I -c 'import workflo_schema' || { echo "Install the pinned Workflo schema in the active venv before database qualification." >&2; exit 1; }
   mkdir -p .engines
   python integration/run_pg.py --nexus
   python integration/run_pg.py --identity-browser
