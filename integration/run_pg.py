@@ -17,6 +17,7 @@ CP = ROOT / ".engines/workflo/apps/control-plane"
 
 
 def run():
+    joined_local = sys.argv[1:] == ["--joined-local"]
     identity_browser = sys.argv[1:] == ["--identity-browser"]
     review_browser = sys.argv[1:] == ["--review-browser"]
     standalone = identity_browser or review_browser or sys.argv[1:] == ["--nexus"]
@@ -31,7 +32,7 @@ def run():
     tools = Path(configured).resolve(strict=True)
     password = secrets.token_hex(24)
     with tempfile.TemporaryDirectory(
-        dir=None if standalone else ROOT / ".engines"
+        dir=None if standalone or joined_local else ROOT / ".engines"
     ) as tmp:
         folder = Path(tmp)
         data = folder / "db"
@@ -193,11 +194,15 @@ def run():
                     cwd=ROOT / ".engines/handrail/tests",
                     env=env,
                 )
-            if sys.argv[1:] == ["--joined"]:
-                for name in ("CHROME_PATH","NEXUS_GITHUB_PROXY","SSL_CERT_FILE","NEXUS_EXTERNAL_STAGE_EVIDENCE","NEXUS_KMS_REHEARSAL"):
-                    if name in os.environ:
-                        env[name] = os.environ[name]
-                subprocess.run([sys.executable, "-m", "integration.joined", tmp], cwd=ROOT, env=env, check=True)
+            if joined_local or sys.argv[1:] == ["--joined"]:
+                command = [sys.executable, "-m", "integration.joined", tmp]
+                if joined_local:
+                    command.append("--local-observation")
+                else:
+                    for name in ("CHROME_PATH", "NEXUS_GITHUB_PROXY", "SSL_CERT_FILE", "NEXUS_EXTERNAL_STAGE_EVIDENCE", "NEXUS_KMS_REHEARSAL"):
+                        if name in os.environ:
+                            env[name] = os.environ[name]
+                subprocess.run(command, cwd=ROOT, env=env, check=True)
                 asyncio.run(restore(port, password))
                 return 0
             if review_browser:

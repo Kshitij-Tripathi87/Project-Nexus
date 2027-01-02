@@ -23,6 +23,7 @@ def package_candidate(source: bytes):
     with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_STORED) as z:
         for name, raw in sorted(files.items()):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3  # Unix metadata, matching the published staging artifact.
             info.external_attr = 0o644 << 16
             z.writestr(info, raw)
     return payload.getvalue()

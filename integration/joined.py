@@ -8,6 +8,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -21,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from nexus.api import Config, Grant, build_api, now
 from nexus.audit import verify_records
-from nexus.canonical import digest, encode
+from nexus.canonical import digest, encode, sign
 from nexus.control import Coordinator, Scope
 from nexus.delivery import GitHubSource, context
 from nexus.engines import ShadowPolicy
@@ -30,10 +31,12 @@ from nexus.observe import Binding
 from nexus.runtime import mount_console, worker
 
 ROOT = Path.cwd()
-OUT = ROOT / ".engines"
+ENGINES = ROOT / ".engines"
+OUT = ENGINES
 SHA = "9782c2bd62de38c40d6e1b94506ea85b807cd2df"
 REPO = "Kshitij-Tripathi87/workflo"
 RUN = 52728410413
+LOCAL_OBSERVATION = False
 
 
 def node_environment():
@@ -81,7 +84,7 @@ async def listen(app):
 
 
 def checked_handrail():
-    tests = OUT / "handrail-p12/tests"
+    tests = ENGINES / "handrail-p12/tests"
     version = subprocess.check_output(
         ["git", "-C", str(tests), "rev-parse", "HEAD"], text=True
     ).strip()
@@ -92,12 +95,15 @@ def checked_handrail():
         )
     ):
         raise RuntimeError("Expected clean Handrail P12 pin")
+    if not (tests / "node_modules/@handrail/control-plane-api/dist/index.js").is_file():
+        raise RuntimeError("Build the pinned Handrail workspace before the native rehearsal")
     return tests
 
 
 @asynccontextmanager
-async def handrail(tmp):
-    tests = await asyncio.to_thread(checked_handrail)
+async def handrail(tmp, tests=None):
+    if tests is None:
+        tests = await asyncio.to_thread(checked_handrail)
     script = tmp / "joined.mts"
     script.write_bytes((ROOT / "integration/joined.mts").read_bytes())
     modules = tmp / "node_modules"
@@ -130,7 +136,10 @@ async def handrail(tmp):
         env={**node_environment(), "HOME": str(tmp), "LOCALAPPDATA": str(tmp)},
     )
     try:
-        info = json.loads(await asyncio.wait_for(child.stdout.readline(), 30))
+        raw = await asyncio.wait_for(child.stdout.readline(), 30)
+        if not raw:
+            raise RuntimeError("Native Handrail exited without a startup record")
+        info = json.loads(raw)
         async with httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{info.pop('port')}", trust_env=False
         ) as hr:
@@ -148,7 +157,7 @@ async def handrail(tmp):
 
 def bundle():
     # Package the pinned Python service, never the patched development worktree.
-    repo = OUT / "workflo"
+    repo = ENGINES / "workflo"
     tree = SHA + ":apps/control-plane/app"
 
     def git(*args):
@@ -267,7 +276,7 @@ def stage_regression(target):
 
     relative = "apps/control-plane/tests/test_agent_missions.py"
     suite = subprocess.check_output(
-        ["git", "-C", str(OUT / "workflo"), "show", SHA + ":" + relative]
+        ["git", "-C", str(ENGINES / "workflo"), "show", SHA + ":" + relative]
     )
     test = target.parent / "test_agent_missions.py"
     test.write_bytes(suite)
@@ -319,6 +328,7 @@ def summarize(reports, suite, case):
 
 
 async def main(routing):
+    tests = await asyncio.to_thread(checked_handrail)
     target, image = bundle()
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(target.parent))
@@ -342,7 +352,7 @@ async def main(routing):
         regression = summarize(reports, suite, case)
         regression["routing"] = routing
         async with (
-            handrail(TMP) as (hr, info),
+            handrail(TMP, tests) as (hr, info),
             asyncpg.create_pool(
                 os.environ["NEXUS_TEST_DSN"], min_size=1, max_size=5
             ) as pool,
@@ -364,7 +374,7 @@ async def main(routing):
                 stdout=-1,
             )
             try:
-                await journey(
+                observed = await journey(
                     pool,
                     refs,
                     (wf, hr, token, info["token"]),
@@ -378,6 +388,13 @@ async def main(routing):
                 if monitor.returncode is None:
                     monitor.kill()
                 await monitor.wait()
+        if LOCAL_OBSERVATION:
+            readback = (TMP / "shadow-readback.json").read_bytes()
+            (OUT / "handrail-readback.json").write_bytes(readback)
+            signer, observations = observed
+            observations["handrail_readback"] = json.loads(readback)
+            signed_observations = sign(observations, signer)
+            (OUT / "local-observations.json").write_bytes(encode(signed_observations).encode())
 
 
 async def journey(pool, refs, engines, sources, monitor, image, regression, built_at):
@@ -509,6 +526,28 @@ async def journey(pool, refs, engines, sources, monitor, image, regression, buil
         )
         proof = (TMP / "proof/missions" / (a["workflo_id"] + ".json")).read_bytes()
         assert "sha256:" + hashlib.sha256(proof).hexdigest() == a["inspection_digest"]
+        if LOCAL_OBSERVATION:
+            from nexus.audit import verify_assessment
+            from nexus.records import inspect
+
+            previews = await asyncio.gather(*(inspect(engines, refs, x) for x in cfg.review_sources))
+            assert all(previews) and a["handrail_id"] not in {p["id"] for p in previews}
+            packet = await request(root + "/assessment/export", role="reviewer")
+            assessment = verify_assessment(packet, signer.public_key(), a["identity"])
+            assert assessment["qa"] == assessment["provider_verification"] == "unproven"
+            assert assessment["execution_allowed"] is False and assessment["record_set"] is None
+            (OUT / "assessment.json").write_bytes(encode(packet).encode())
+            (OUT / "nexus-public.hex").write_text(public(signer))
+            (OUT / "workflo-inspection.json").write_bytes(proof)
+            return signer, {
+                "schema": "nexus.local-shadow-observation.v1",
+                "mode": "disposable_shadow",
+                "mission": str(mid),
+                "assessment_digest": digest(packet),
+                "workflo_service_digest": image,
+                "regression": regression,
+                "handrail_previews": previews,
+            }
         # GitHub is read again by the delivery adapter. No provider response is substituted.
         from nexus.delivery import Inspection
         from nexus.delivery import github as read_ci
@@ -716,10 +755,18 @@ async def browse(url, tokens, mid):
 
 if __name__ == "__main__":
     TMP = Path(sys.argv[1]).resolve()
+    LOCAL_OBSERVATION = sys.argv[2:] == ["--local-observation"]
     from integration.tier_stage import stage
 
     if not __debug__:
         raise RuntimeError("Qualification requires Python assertions")
+    if LOCAL_OBSERVATION:
+        OUT = Path(tempfile.mkdtemp(prefix="joined-local-", dir=ENGINES))
+        with stage(TMP, OUT, prefix="p14") as routing:
+            asyncio.run(main(routing))
+        print("Native shadow observation complete. Independent QA and deployment unproven.")
+        print("Local evidence:", OUT)
+        sys.exit(0)
     from shutil import copyfile
 
     from integration.external_staging import verify as verify_external
